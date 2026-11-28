@@ -305,3 +305,40 @@ async def test_runner_labels_cross_conversation_citations(
     # 送给模型的工具结果里带着同一个 ref，引用只认这一轮送达的来源。
     delivered = turn["model_calls"][1]["request"]["messages"][-1]["content"]
     assert '"ref":"S1"' in delivered
+
+
+def _sse_body() -> bytes:
+    reasoning = (
+        b'{"choices":[{"delta":{"role":"assistant",'
+        b'"reasoning_content":"\xe5\x85\x88"}}]}'
+    )
+    call = (
+        b'{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call-1",'
+        b'"type":"function","function":{"name":"list_jobs","arguments":"{}"}}]},'
+        b'"finish_reason":"tool_calls"}]}'
+    )
+    usage = b'{"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":7}}'
+    return (
+        b"data: " + reasoning + b"\n\n"
+        b"data: " + call + b"\n\n"
+        b"data: " + usage + b"\n\n"
+        b"data: [DONE]\n\n"
+    )
+
+
+def test_streamed_lines_cut_by_network_chunks_are_reassembled() -> None:
+    """真实网络会把一行 JSON 切到两个数据块里；按块切行会解析失败。"""
+    body = _sse_body()
+    for cut in range(1, len(body)):
+        record = agent_records.ModelCallRecord(
+            stream=True, request={"model": "m"}, chunks=[body[:cut], body[cut:]]
+        )
+        lines = record.data_lines()
+        assert len(lines) == 3, (cut, lines)
+    whole = agent_records.ModelCallRecord(
+        stream=True, request={"model": "m"}, chunks=[body]
+    )
+    summary = agent_records.summarize_call(whole, keep_request=False)
+    assert summary["reasoning_chars"] == 1  # 「先」
+    assert summary["tool_calls"] == [{"name": "list_jobs", "arguments": {}}]
+    assert summary["usage"]["completion_tokens"] == 7

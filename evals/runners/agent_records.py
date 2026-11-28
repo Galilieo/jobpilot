@@ -74,13 +74,15 @@ class ModelCallRecord:
         return b"".join(self.chunks)
 
     def data_lines(self) -> list[Payload]:
-        """流式响应里每个 data 行的 JSON（不含 [DONE]）；非流式响应就是整个正文。"""
+        """流式响应里每个 data 行的 JSON（不含 [DONE]）；非流式响应就是整个正文。
+
+        先把数据块拼回完整正文再切行：真实网络会在任意位置切块，一行 JSON 可能跨两块。
+        """
         if not self.stream:
             return [json.loads(self.body())] if self.chunks else []
         lines = (
             line[5:].strip()
-            for chunk in self.chunks
-            for line in chunk.split(b"\n")
+            for line in self.body().split(b"\n")
             if line.startswith(b"data:")
         )
         return [json.loads(line) for line in lines if line != b"[DONE]"]
