@@ -234,3 +234,101 @@ async def test_confirmation_resume_passes_reasoning_back(
     call_reply = requests[1]["messages"][-2]
     assert call_reply["tool_calls"][0]["function"]["name"] == "set_current_job"
     assert call_reply["reasoning_content"] == "用户要换岗位，先提议切换。"
+
+
+def _streamed_tool_call_without_reasoning() -> httpx.Response:
+    # 思考模式下模型对简单的工具调用可以不产生推理（2026-11-28 实测），
+    # 所以流里没有推理增量。
+    return batch(("list_jobs", {}))
+
+
+async def test_tool_call_without_reasoning_keeps_the_field_in_thinking_mode(
+    async_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """接口要求带工具调用的 assistant 消息带回 reasoning_content 字段。
+
+    模型没有推理时也要有空值，否则下一次请求 400。
+    """
+    await sign_in(async_client)
+    path = await conversation(async_client)
+    monkeypatch.setattr(settings.agent, "thinking", True)
+    requests: list[dict] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        payload = loads(request.content)
+        requests.append(payload)
+        if _has_tool_result(payload):
+            return reply("下午三点")
+        return _streamed_tool_call_without_reasoning()
+
+    async with fake_upstream(respond) as fake:
+        app.dependency_overrides[get_model_client] = lambda: fake
+        result = await async_client.post(
+            f"{path}/messages", json=message_body("几点了")
+        )
+
+    assert done_of(result)["status"] == "succeeded"
+    call_reply = requests[1]["messages"][-2]
+    assert call_reply["tool_calls"][0]["function"]["name"] == "list_jobs"
+    assert call_reply["reasoning_content"] == ""
+
+
+async def test_tool_call_without_reasoning_sends_no_field_when_thinking_is_off(
+    async_client: httpx.AsyncClient,
+) -> None:
+    await sign_in(async_client)
+    path = await conversation(async_client)
+    requests: list[dict] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        payload = loads(request.content)
+        requests.append(payload)
+        if _has_tool_result(payload):
+            return reply("下午三点")
+        return _streamed_tool_call_without_reasoning()
+
+    async with fake_upstream(respond) as fake:
+        app.dependency_overrides[get_model_client] = lambda: fake
+        result = await async_client.post(
+            f"{path}/messages", json=message_body("几点了")
+        )
+
+    assert done_of(result)["status"] == "succeeded"
+    # 思考模式关时接口不要求这个字段，没有推理就不发。
+    assert "reasoning_content" not in requests[1]["messages"][-2]
+
+
+async def test_second_turn_replays_history_without_tool_calls(
+    async_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """跨轮的历史从业务消息重建，没有带工具调用的 assistant 消息，也就不需要推理内容。
+
+    2026-11-28 用真实接口探测确认：带工具的请求只强制「带工具调用的 assistant 消息要有
+    reasoning_content 字段」，上一轮的最终答复不带也不会被拒。
+    """
+    await sign_in(async_client)
+    path = await conversation(async_client)
+    monkeypatch.setattr(settings.agent, "thinking", True)
+    requests: list[dict] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        payload = loads(request.content)
+        requests.append(payload)
+        if _has_tool_result(payload):
+            return reply("下午三点")
+        if len(requests) == 1:
+            return _streamed_tool_call_without_reasoning()
+        return reply("明天也是这个时间")
+
+    async with fake_upstream(respond) as fake:
+        app.dependency_overrides[get_model_client] = lambda: fake
+        first = await async_client.post(f"{path}/messages", json=message_body("几点了"))
+        second = await async_client.post(
+            f"{path}/messages", json=message_body("明天呢")
+        )
+
+    assert done_of(first)["status"] == done_of(second)["status"] == "succeeded"
+    history = requests[-1]["messages"][1:-1]
+    assert [item["role"] for item in history] == ["user", "assistant", "assistant"]
+    assert not any(item.get("tool_calls") for item in history)
+    assert not any("reasoning_content" in item for item in history)

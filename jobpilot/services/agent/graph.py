@@ -154,8 +154,12 @@ def _model_message(
         for index, call in enumerate(functions)
     ]
     output = {"role": "assistant", "content": message.content}
-    if functions and (reasoning := getattr(message, "reasoning_content", None)):
-        output["reasoning_content"] = reasoning
+    reasoning = getattr(message, "reasoning_content", None)
+    if functions and (reasoning or settings.agent.thinking):
+        # 思考模式的接口要求带工具调用的 assistant 消息带回这个字段。
+        # 模型没有推理时也要带空值，否则下一次请求会被拒（2026-11-28 实测）；
+        # 思考模式关时接口不要求，没有推理就不发。
+        output["reasoning_content"] = reasoning or ""
     if functions:
         output["tool_calls"] = [
             call.model_dump(include={"id", "type", "function"}) for call in functions
