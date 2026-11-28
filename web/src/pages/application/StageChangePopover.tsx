@@ -1,12 +1,10 @@
 // 看板卡片、列表下拉和详情抽屉共用的改阶段弹层：选目标阶段（或固定目标阶段）与发生日期。
-import { useMutation } from '@tanstack/react-query'
 import { App, Button, Input, Popover, Select } from 'antd'
 import { useState, type ReactElement, type ReactNode } from 'react'
-import { applications } from '../../api/endpoints'
-import { ApiError } from '../../api/http'
 import type { ApplicationRecord, ApplicationStage } from '../../api/types'
 import { APPLICATION_STAGE } from '../../labels'
 import { BOARD_STAGES, suggestedNextStage, todayLocalDate } from './applicationStatus'
+import { useUpdateApplicationStage } from './useUpdateApplicationStage'
 
 interface StageChangePopoverProps {
   record: ApplicationRecord
@@ -48,26 +46,10 @@ function StageChangeForm({
   const [occurredAt, setOccurredAt] = useState(today)
   const targetStage = fixedStage ?? selectedStage
 
-  const updateStage = useMutation({
-    mutationFn: () =>
-      applications.update(record.application_id, {
-        expected_revision: record.revision,
-        stage: targetStage,
-        occurred_at: occurredAt,
-      }),
-    onSuccess: async () => {
-      onClose()
-      await refresh()
-    },
-    onError: async (error) => {
-      if (error instanceof ApiError && error.status === 409) {
-        onClose()
-        await refresh()
-        void message.warning('投递记录刚被别处改过，已重新读取')
-        return
-      }
-      void message.error(error.message)
-    },
+  const updateStage = useUpdateApplicationStage({
+    refresh,
+    onBeforeRefresh: () => onClose(),
+    onConflict: () => onClose(),
   })
 
   function submit(): void {
@@ -76,7 +58,7 @@ function StageChangeForm({
       void message.warning('发生日期不能晚于今天')
       return
     }
-    updateStage.mutate()
+    updateStage.mutate({ record, stage: targetStage, occurredAt })
   }
 
   const jobTitle = record.job_snapshot_json.title ?? '未命名岗位'

@@ -52,9 +52,43 @@ function renderPage(initialEntry = '/applications') {
   )
 }
 
+function rect(left: number, top: number, width: number, height: number): DOMRect {
+  return {
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+    width,
+    height,
+    x: left,
+    y: top,
+    toJSON: () => ({}),
+  } as DOMRect
+}
+
+function mockBoardGeometry(): void {
+  const columnRects: Record<string, DOMRect> = {
+    applied: rect(0, 100, 220, 220),
+    written_test: rect(232, 100, 220, 120),
+    interviewing: rect(464, 100, 220, 120),
+    offer: rect(696, 100, 220, 120),
+  }
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    if (this.classList.contains('applications-board')) return rect(0, 100, 920, 320)
+    const stage = this.dataset.boardStage
+    if (stage && columnRects[stage]) return columnRects[stage]
+    if (this.classList.contains('app-card')) return rect(10, 140, 200, 110)
+    return rect(0, 0, 0, 0)
+  })
+}
+
 describe('ApplicationsPage 投递页', () => {
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    document.body.classList.remove('is-board-dragging')
   })
 
   it('看板默认隐藏未通过并显示计数与展开，列内按 stage_changed_at 倒序并展示标记', async () => {
@@ -429,5 +463,184 @@ describe('ApplicationsPage 投递页', () => {
     await screen.findByText('检索实习')
     await user.type(screen.getByPlaceholderText('搜岗位名或公司'), '不存在的公司')
     expect(screen.getByText('没有匹配的投递。')).toBeInTheDocument()
+  })
+
+  it('看板跨列拖拽展示跟手悬浮层与落点提示，松手直接改阶段并默认今天', async () => {
+    mockBoardGeometry()
+    const putBodies: unknown[] = []
+    let latest = makeApp({
+      application_id: 'a-drag',
+      job_snapshot_json: { title: '全栈实习', company: '云舟', location: '上海', salary: null },
+      stage: 'applied',
+      revision: 1,
+      stage_changed_at: daysAgo(5),
+    })
+
+    stubFetch({
+      'GET /api/applications': () => jsonResponse(200, [latest]),
+      'PUT /api/applications/a-drag': (body) => {
+        putBodies.push(body)
+        latest = {
+          ...latest,
+          revision: 2,
+          stage: 'written_test',
+          stage_changed_at: todayLocalDate(),
+        }
+        return jsonResponse(200, latest)
+      },
+    })
+
+    renderPage()
+    const card = await screen.findByRole('button', { name: /全栈实习/ })
+
+    fireEvent.pointerDown(card, { clientX: 80, clientY: 180, button: 0, pointerType: 'mouse' })
+    fireEvent.pointerMove(window, { clientX: 300, clientY: 160 })
+
+    const overlay = document.querySelector('.app-card-drag-overlay') as HTMLElement | null
+    expect(overlay).not.toBeNull()
+    expect(overlay!.closest('.ant-app')).not.toBeNull()
+    expect(overlay!.style.transform).toContain('translate3d(220px, -20px, 0px)')
+    expect(document.body).toHaveClass('is-board-dragging')
+    const writtenCol = screen.getByRole('region', { name: '笔试列' })
+    expect(writtenCol).toHaveClass('is-drop-target')
+    expect(within(writtenCol).getByText('松手移到「笔试」')).toBeInTheDocument()
+
+    fireEvent.pointerUp(window, { clientX: 300, clientY: 160 })
+    // 松手后的合成 click 不应误开详情抽屉
+    fireEvent.click(card)
+
+    await waitFor(() => {
+      expect(putBodies).toEqual([
+        {
+          expected_revision: 1,
+          stage: 'written_test',
+          occurred_at: todayLocalDate(),
+        },
+      ])
+    })
+    expect(await screen.findByText('已改到「笔试」')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('region', { name: '笔试列' })).getByText('全栈实习'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '打开岗位详情' })).not.toBeInTheDocument()
+  })
+
+  it('同列拖拽、拖到看板外、Escape 取消、轻点与点改阶段按钮均不发起改阶段', async () => {
+    mockBoardGeometry()
+    const item = makeApp({
+      application_id: 'a-cancel',
+      user_job_id: 'job-9',
+      job_snapshot_json: { title: '前端实习', company: '明微', location: '杭州', salary: null },
+      stage: 'applied',
+    })
+
+    const calls = stubFetch({
+      'GET /api/applications': () => jsonResponse(200, [item]),
+      'GET /api/applications/a-cancel': () =>
+        jsonResponse(200, {
+          ...item,
+          snapshot_json: null,
+          stage_events: [],
+        }),
+    })
+
+    renderPage()
+    const card = await screen.findByRole('button', { name: /前端实习/ })
+
+    // 1. 同列拖拽松手 -> 回弹后消失
+    fireEvent.pointerDown(card, { clientX: 80, clientY: 180, button: 0, pointerType: 'mouse' })
+    fireEvent.pointerMove(window, { clientX: 110, clientY: 200 })
+    expect(document.querySelector('.app-card-drag-overlay')).not.toBeNull()
+    fireEvent.pointerUp(window, { clientX: 110, clientY: 200 })
+    expect(document.querySelector('.app-card-drag-overlay')).toHaveClass('is-returning')
+    await waitFor(() => expect(document.querySelector('.app-card-drag-overlay')).toBeNull())
+
+    // 2. 拖到看板外松手 -> 回弹取消
+    fireEvent.pointerDown(card, { clientX: 80, clientY: 180, button: 0, pointerType: 'mouse' })
+    fireEvent.pointerMove(window, { clientX: 300, clientY: 500 })
+    expect(screen.queryByText(/松手移到/)).not.toBeInTheDocument()
+    fireEvent.pointerUp(window, { clientX: 300, clientY: 500 })
+    await waitFor(() => expect(document.querySelector('.app-card-drag-overlay')).toBeNull())
+
+    // 3. 拖到其他列后按 Escape -> 回弹取消
+    fireEvent.pointerDown(card, { clientX: 80, clientY: 180, button: 0, pointerType: 'mouse' })
+    fireEvent.pointerMove(window, { clientX: 300, clientY: 160 })
+    expect(screen.getByText('松手移到「笔试」')).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByText('松手移到「笔试」')).not.toBeInTheDocument()
+    expect(document.querySelector('.app-card-drag-overlay')).toHaveClass('is-returning')
+    await waitFor(() => expect(document.querySelector('.app-card-drag-overlay')).toBeNull())
+
+    // 4. 在卡片内部「改阶段 ▾」按钮上按下拖动 -> 不触发卡片拖拽
+    const stageBtn = within(card).getByRole('button', { name: '改阶段 ▾' })
+    fireEvent.pointerDown(stageBtn, { clientX: 190, clientY: 230, button: 0, pointerType: 'mouse' })
+    fireEvent.pointerMove(window, { clientX: 300, clientY: 160 })
+    expect(document.querySelector('.app-card-drag-overlay')).toBeNull()
+    fireEvent.pointerUp(window, { clientX: 300, clientY: 160 })
+
+    // 5. 移动小于阈值并点击 -> 正常打开详情抽屉
+    fireEvent.pointerDown(card, { clientX: 80, clientY: 180, button: 0, pointerType: 'mouse' })
+    fireEvent.pointerMove(window, { clientX: 83, clientY: 182 })
+    fireEvent.pointerUp(window, { clientX: 83, clientY: 182 })
+    fireEvent.click(card)
+    expect(await screen.findByRole('link', { name: '打开岗位详情' })).toBeInTheDocument()
+
+    expect(calls.some((call) => call.route === 'PUT /api/applications/a-cancel')).toBe(false)
+  })
+
+  it('拖拽改阶段遇 409 冲突刷新最新状态，遇服务错误提示并回退原列', async () => {
+    mockBoardGeometry()
+    let latest = makeApp({
+      application_id: 'a-err',
+      job_snapshot_json: { title: '算法实习', company: '星云', location: '北京', salary: null },
+      stage: 'applied',
+      revision: 1,
+    })
+    let mode: 'conflict' | 'error' = 'conflict'
+
+    stubFetch({
+      'GET /api/applications': () => jsonResponse(200, [latest]),
+      'PUT /api/applications/a-err': () => {
+        if (mode === 'conflict') {
+          latest = { ...latest, revision: 3, stage: 'offer' }
+          return jsonResponse(409, { detail: 'conflict' })
+        }
+        return jsonResponse(500, { detail: '保存失败' })
+      },
+    })
+
+    renderPage()
+    const card = await screen.findByRole('button', { name: /算法实习/ })
+
+    // 409 冲突：刷新后落到服务端最新的 offer 列
+    fireEvent.pointerDown(card, { clientX: 80, clientY: 180, button: 0, pointerType: 'mouse' })
+    fireEvent.pointerMove(window, { clientX: 300, clientY: 160 })
+    fireEvent.pointerUp(window, { clientX: 300, clientY: 160 })
+
+    expect(await screen.findByText('投递记录刚被别处改过，已重新读取')).toBeInTheDocument()
+    const offerCol = screen.getByRole('region', { name: '已拿 offer列' })
+    expect(within(offerCol).getByText('算法实习')).toBeInTheDocument()
+
+    // 500 错误：提示错误并回退到原来的 offer 列
+    mode = 'error'
+    const movedCard = within(offerCol).getByRole('button', { name: /算法实习/ })
+    fireEvent.pointerDown(movedCard, {
+      clientX: 740,
+      clientY: 180,
+      button: 0,
+      pointerType: 'mouse',
+    })
+    fireEvent.pointerMove(window, { clientX: 520, clientY: 160 })
+    fireEvent.pointerUp(window, { clientX: 520, clientY: 160 })
+
+    expect(await screen.findByText('保存失败')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole('region', { name: '已拿 offer列' })).getByText('算法实习'),
+      ).toBeInTheDocument()
+    })
+    expect(
+      within(screen.getByRole('region', { name: '面试中列' })).queryByText('算法实习'),
+    ).not.toBeInTheDocument()
   })
 })
