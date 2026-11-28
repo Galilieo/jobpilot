@@ -28,17 +28,38 @@ function CitationPopoverBody({ citation }: { citation: MessageCitation }): React
   )
 }
 
-function CitationBadge({ citation }: { citation: MessageCitation }): ReactElement {
+// 显示编号按引用在回答里首次出现的顺序重排；服务端登记的 S 编号只用来查来源。
+type NumberedCitation = { citation: MessageCitation; number: number }
+type Citations = Map<string, NumberedCitation>
+
+const MARKER = /\[(S\d+)\]/g
+
+function numberCitations(text: string, citations: MessageCitation[]): Citations {
+  const byRef = new Map(citations.map((item) => [item.ref, item]))
+  const numbered: Citations = new Map()
+  for (const [, ref] of text.matchAll(MARKER)) {
+    const citation = byRef.get(ref)
+    if (citation && !numbered.has(ref)) {
+      numbered.set(ref, { citation, number: numbered.size + 1 })
+    }
+  }
+  return numbered
+}
+
+function CitationBadge({ citation, number }: NumberedCitation): ReactElement {
   return (
     <Popover trigger={['click', 'hover']} content={<CitationPopoverBody citation={citation} />}>
-      <button type="button" className="citation-pill" aria-label={`引用 ${citation.ref}`}>
-        {citation.ref}
+      <button type="button" className="citation-pill" aria-label={`引用 ${number}`}>
+        {/* 方括号不显示，复制出来是「[1][2]」，粘到别处仍分得开。 */}
+        <span className="citation-copy-only">[</span>
+        {number}
+        <span className="citation-copy-only">]</span>
       </button>
     </Popover>
   )
 }
 
-function inline(text: string, citations: Map<string, MessageCitation>): ReactNode[] {
+function inline(text: string, citations: Citations): ReactNode[] {
   return text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[S\d+\])/).map((part, index) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return <strong key={index}>{part.slice(2, -2)}</strong>
@@ -47,8 +68,8 @@ function inline(text: string, citations: Map<string, MessageCitation>): ReactNod
       return <code key={index}>{part.slice(1, -1)}</code>
     }
     if (part.startsWith('[S') && part.endsWith(']')) {
-      const citation = citations.get(part.slice(1, -1))
-      if (citation) return <CitationBadge key={index} citation={citation} />
+      const numbered = citations.get(part.slice(1, -1))
+      if (numbered) return <CitationBadge key={index} {...numbered} />
     }
     return part
   })
@@ -59,7 +80,7 @@ function MessageTable({
   citations,
 }: {
   block: Extract<Block, { type: 'table' }>
-  citations: Map<string, MessageCitation>
+  citations: Citations
 }): ReactElement {
   const align = (index: number) => block.align[index] ?? undefined
   // 外层可横向滚动：右侧面板和手机上列多时不撑破气泡。
@@ -98,7 +119,7 @@ export function MessageText({
   text: string
   citations?: MessageCitation[]
 }): ReactElement {
-  const citationMap = new Map(citations.map((item) => [item.ref, item]))
+  const citationMap = numberCitations(text, citations)
   return (
     <div className="message-text">
       {parseBlocks(text).map((block, index) => {

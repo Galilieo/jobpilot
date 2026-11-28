@@ -46,3 +46,8 @@
 .citation-popover-link {
   font-size: 12px;
 }
+
+/* 只给复制用的字符：不占位置，但选中复制时会带上。 */
+.citation-copy-only {
+  font-size: 0;
+}

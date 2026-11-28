@@ -115,7 +115,7 @@ describe('消息列表', () => {
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: /S1/ }))
+    await user.click(screen.getByRole('button', { name: '引用 1' }))
     expect(screen.getByText('木槿二面')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '查看原文' })).toHaveAttribute(
       'href',

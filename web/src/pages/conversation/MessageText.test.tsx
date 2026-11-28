@@ -90,7 +90,7 @@ describe('助手回复排版', () => {
     expect(screen.queryByRole('button', { name: /S99/ })).toBeNull()
     expect(screen.getByText(/未核验 \[S99\]/)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /S1/ }))
+    await user.click(screen.getByRole('button', { name: '引用 1' }))
     expect(screen.getByText('木槿一面复盘')).toBeInTheDocument()
     expect(screen.getByText('木槿一面重点问了 Temporal 状态机')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '查看原文' })).toHaveAttribute(
@@ -98,7 +98,31 @@ describe('助手回复排版', () => {
       '/conversations/conv-a#message-3',
     )
 
-    await user.click(screen.getByRole('button', { name: /S2/ }))
+    await user.click(screen.getByRole('button', { name: '引用 2' }))
     expect(screen.getByText('来源已删除')).toBeInTheDocument()
+  })
+
+  it('角标按在回答里首次出现的顺序编号，重复引用沿用同一编号，复制时带方括号', () => {
+    const source = (ref: string, seq: number) => ({
+      ref,
+      conversation_id: 'conv-a',
+      seq,
+      title: '木槿协作',
+      snippet: null,
+      source_deleted: false,
+    })
+    const { container } = render(
+      <MemoryRouter>
+        <MessageText
+          text={'第一处 [S10]，第二处 [S2][S8]\n\n- 再提 [S10]'}
+          citations={[source('S2', 1), source('S8', 2), source('S10', 3)]}
+        />
+      </MemoryRouter>,
+    )
+
+    const labels = screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))
+    expect(labels).toEqual(['引用 1', '引用 2', '引用 3', '引用 1'])
+    expect(container.textContent).toContain('第一处 [1]，第二处 [2][3]')
+    expect(container.textContent).toContain('再提 [1]')
   })
 })
