@@ -254,6 +254,16 @@ def _fixed_request_bytes() -> int:
     return estimate_request_tokens([system], TOOL_DEFINITIONS)
 
 
+def _tight_window() -> int:
+    """固定开销加 8,152 的输入空间，再加当前配置的输出预留。
+
+    这几个测试是按输出预留 2,048 调出来的；预留变了，留给输入的部分不变。
+    """
+    from jobpilot.services.agent.window_messages import output_reserve
+
+    return _fixed_request_bytes() + output_reserve() + 8_152
+
+
 async def test_auto_compaction_runs_after_threshold_and_reduces_next_request(
     async_client: httpx.AsyncClient,
     session_factory: Factory,
@@ -268,7 +278,7 @@ async def test_auto_compaction_runs_after_threshold_and_reduces_next_request(
     monkeypatch.setattr(
         settings.agent_limits,
         "context_window_cap_tokens",
-        _fixed_request_bytes() + 10_200,
+        _tight_window(),
     )
     requests = []
     compact_calls = 0
@@ -571,7 +581,7 @@ async def test_three_failures_wait_for_a_new_turn_before_auto_retry(
         monkeypatch.setattr(
             settings.agent_limits,
             "context_window_cap_tokens",
-            _fixed_request_bytes() + 10_200,
+            _tight_window(),
         )
         stopped = await schedule_compaction(
             CompactSchedule(

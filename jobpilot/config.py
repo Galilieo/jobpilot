@@ -182,7 +182,11 @@ class Settings(BaseSettings):
     edit_bullet: ModelSettings = Field(default_factory=ModelSettings)
     ground_check: ModelSettings = Field(default_factory=ModelSettings)
     order_ocr: ModelSettings = Field(default_factory=ModelSettings)
-    agent: ModelSettings = Field(default_factory=ModelSettings)
+    # 对话 Agent 用思考模式（2026-11-28 用户决定）。任务 AB 的 E12 测试集上，
+    # 思考开的工具选择正确率 100%、没有误调用，思考关是 97.1%、2.9%；
+    # 「别用列表」这类对 Agent 的要求只有思考开才写进记忆。
+    # 思考内容算在输出里，2048 不够，放到 8192。
+    agent: ModelSettings = Field(default=ModelSettings(thinking=True, max_tokens=8192))
     compact: ModelSettings = Field(default=ModelSettings(max_tokens=4096))
     model_profiles: dict[str, ModelProfile] = Field(
         default_factory=default_model_profiles

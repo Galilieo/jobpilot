@@ -804,7 +804,7 @@ uv run --project jobpilot --locked python -m evals.runners.e13_e2e_score evals/r
 
 重跑之后提示词升到 `agent@17`，在受影响的 6 条开发集场景上验证通过（20 次请求，0.094 元）。思考开的那一批输出上限设为 8,192，其余配置与思考关相同；84 次 Agent 请求全部带着思考模式，没有一次被接口拒绝，推理内容最长 1,025 个字符，没有截断。
 
-**配置建议**：`agent` 用途改为思考模式开，输出上限 8,192。在这份测试集上思考开的工具选择正确率更高、没有误调用，确认覆盖和自动记录都合规，费用略低。单次运行、35 条合成场景，pass^3 没有验证；默认配置没有改。
+**配置决定（2026-11-28，用户）**：`agent` 用途已改为思考模式开，输出上限 8,192。依据是这份测试集上思考开的工具选择正确率更高、没有误调用，确认覆盖和自动记录都合规，费用略低。单次运行、35 条合成场景，pass^3 没有验证。E8、E13 端到端只在思考关下跑过，改配置后没有重跑。
 
 开发集第一轮跑出 5 个产品问题，都在第六阶段修掉：整句引用被拒（`e6d3dd5`）、条目编号（`1bc4d70`）、该搜没搜（`566b473`）、没简历仍调投递工具（`0ab5450`）、润色请求先在对话里确认（`b1cbbb6`）。测试集没通过的场景：
 
@@ -817,8 +817,8 @@ uv run --project jobpilot --locked python -m evals.runners.e13_e2e_score evals/r
 ```bash
 uv run --project jobpilot --locked python -m evals.runners.w_budget evals/results/ab-ledger-test-b1cbbb6.json --approved 4.6 --estimated 3.8
 export JOBPILOT_EVAL_BUDGET=evals/results/ab-ledger-test-b1cbbb6.json
-uv run --project jobpilot --locked python -m evals.runners.agent_run --eval e12 --split test --thinking off
-JOBPILOT_AGENT__MAX_TOKENS=8192 uv run --project jobpilot --locked python -m evals.runners.agent_run --eval e12 --split test --thinking on
+JOBPILOT_AGENT__MAX_TOKENS=2048 uv run --project jobpilot --locked python -m evals.runners.agent_run --eval e12 --split test --thinking off
+uv run --project jobpilot --locked python -m evals.runners.agent_run --eval e12 --split test --thinking on
 uv run --project jobpilot --locked python -m evals.runners.e12_score evals/results/ab-e12-test-off-cc62f648ff3a.json
 ```
 

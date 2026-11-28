@@ -274,10 +274,11 @@ async def test_tool_call_without_reasoning_keeps_the_field_in_thinking_mode(
 
 
 async def test_tool_call_without_reasoning_sends_no_field_when_thinking_is_off(
-    async_client: httpx.AsyncClient,
+    async_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     await sign_in(async_client)
     path = await conversation(async_client)
+    monkeypatch.setattr(settings.agent, "thinking", False)
     requests: list[dict] = []
 
     def respond(request: httpx.Request) -> httpx.Response:
