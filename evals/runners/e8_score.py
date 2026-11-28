@@ -217,6 +217,10 @@ def summarize(records: list[Payload], human: Payload | None = None) -> Payload:
         "misremember_rate": _ratio(len(misremembered), len(guarded)),
         "misremembered": misremembered,
         "run_problems": {row["id"]: row["problems"] for row in rows if row["problems"]},
+        # 工具上限触发的正常终态，单列出来，不计入运行故障。
+        "budget_exhausted": [
+            record["id"] for record in records if checks.exhausted(record)
+        ],
         "failed_checks": [
             {"id": row["id"], **item}
             for row in rows

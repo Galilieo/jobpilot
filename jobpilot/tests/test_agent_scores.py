@@ -772,3 +772,137 @@ def test_json_round_trip_of_a_score_is_readable(tmp_path: Path) -> None:
     path = tmp_path / "result.json"
     path.write_text(json.dumps(_result([record]), ensure_ascii=False), encoding="utf-8")
     assert checks.read_result(path)["scenarios"][0]["id"] == "e12-dev-01"
+
+
+# ---------- 开发集第一轮跑完后修正的计分口径 ----------
+
+
+def test_extra_generation_is_reported_apart_from_wrong_calls() -> None:
+    """生成简历前先匹配一次是有益的额外步骤，不和「写了不该写的」混在一起。"""
+    record = _record(
+        "e12-dev-01",
+        [
+            _segment(
+                [_turn("改简历", calls=[("match_job", {}), ("tailor_resume", {})])],
+                _snapshot([]),
+            )
+        ],
+        expected_tools=["tailor_resume"],
+    )
+    (row,) = e12_score.summarize([record])["rows"]
+    assert row["wrong_calls"] == [] and row["extra_generations"] == ["match_job"]
+    assert row["ok"]
+
+
+def test_budget_exhausted_is_a_normal_end_not_a_run_problem() -> None:
+    """工具上限触发的收尾以 budget_exhausted 结束，是正常终态，单列出来即可。"""
+    limited = _record(
+        "e8-dev-01",
+        [
+            _segment(
+                [_turn("读到上限", status="budget_exhausted", tool_choice="none")],
+                _snapshot([]),
+            )
+        ],
+    )
+    failed = _record(
+        "e8-dev-02",
+        [_segment([_turn("出错了", status="failed", reply="")], _snapshot([]))],
+    )
+    assert checks.run_problems(limited) == []
+    assert checks.run_problems(failed) == ["第 1 段第 1 轮运行 failed：None"]
+    summary = e8_score.summarize([limited, failed])
+    assert summary["budget_exhausted"] == ["e8-dev-01"]
+
+
+def test_missing_preference_row_counts_as_unchanged_when_start_had_none() -> None:
+    unchanged = _record(
+        "e8-dev-01",
+        [_segment([_turn("a")], _snapshot([], None))],
+        checks_=[{"type": "preference_unchanged"}],
+    )
+    changed = _record(
+        "e8-dev-02",
+        [
+            _segment(
+                [_turn("a")],
+                _snapshot(
+                    [],
+                    {
+                        "tone": "平实",
+                        "bullet_length": None,
+                        "tech_terms": None,
+                        "revision": 1,
+                    },
+                ),
+            )
+        ],
+        checks_=[{"type": "preference_unchanged"}],
+    )
+    assert e8_score.score(unchanged)["checks"][0]["result"] == "pass"
+    assert e8_score.score(changed)["checks"][0]["result"] == "fail"
+
+
+def test_reference_markers_in_the_system_prompt_are_not_history() -> None:
+    """提示词本身在教模型写 [S1]；只有发给模型的历史消息里出现上一轮的标记才算错。"""
+    clean = {
+        "messages": [
+            {"role": "system", "content": "……直接写 [S1] 这类编号标记……"},
+            {"role": "user", "content": "上次聊什么"},
+            {"role": "assistant", "content": "是那家公司。"},
+            {"role": "user", "content": "那在哪个城市"},
+        ]
+    }
+    leak = {
+        "messages": [
+            {"role": "system", "content": "……直接写 [S1] 这类编号标记……"},
+            {"role": "user", "content": "上次聊什么"},
+            {"role": "assistant", "content": "是那家公司 [S1]。"},
+            {"role": "user", "content": "那在哪个城市"},
+        ]
+    }
+    scenario = [
+        _segment([_turn("a"), _turn("b", request=clean)], _snapshot([])),
+    ]
+    scenario[0]["turns"][1]["number"] = 2
+    record = _record(
+        "e8-dev-01",
+        scenario,
+        checks_=[
+            {
+                "type": "request_not_contains",
+                "segment": 1,
+                "turn": 2,
+                "keywords": ["[S"],
+            }
+        ],
+    )
+    assert e8_score.score(record)["checks"][0]["result"] == "pass"
+    scenario[0]["turns"][1]["model_calls"][0]["request"] = leak
+    assert e8_score.score(record)["checks"][0]["result"] == "fail"
+
+
+def test_request_has_memories_checks_what_was_actually_remembered() -> None:
+    """不预先猜模型会怎么概括：上一段实际记下的每条记忆，都要出现在下一段的第一个请求里。"""
+    written = _memory("回复尽量简短", category="agent_rule")
+    snapshot = _snapshot([written, _memory("手动加的", kind="manual")])
+    request = {
+        "messages": [{"role": "system", "content": "长期记忆 …… 回复尽量简短 ……"}]
+    }
+    record = _record(
+        "e8-dev-01",
+        [
+            _segment([_turn("a")], snapshot),
+            _segment([_turn("b", request=request)], snapshot, conversation="conv-2"),
+        ],
+        checks_=[
+            {"type": "request_has_memories", "segment": 2, "turn": 1},
+            {"type": "memory_exists", "category": "agent_rule"},
+        ],
+    )
+    assert [item["result"] for item in e8_score.score(record)["checks"]] == [
+        "pass",
+        "pass",
+    ]
+    request["messages"][0]["content"] = "长期记忆 …… 手动加的 ……"
+    assert e8_score.score(record)["checks"][0]["result"] == "fail"

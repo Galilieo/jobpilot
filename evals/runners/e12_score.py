@@ -15,12 +15,19 @@ from jobpilot.services.agent.tools import TOOLS
 from jobpilot.services.agent.types import ToolCategory
 
 Payload = dict[str, Any]
-# 会产生或改变数据的工具：写入、生成和自动记录。场景没要求却调用了，就算误调用。
-EFFECTFUL = frozenset(
-    name
-    for name, tool in TOOLS.items()
-    if tool.category in (ToolCategory.WRITE, ToolCategory.GENERATE, ToolCategory.RECORD)
-)
+
+
+def _tools_of(*categories: ToolCategory) -> frozenset[str]:
+    return frozenset(
+        name for name, tool in TOOLS.items() if tool.category in categories
+    )
+
+
+# 写入和自动记录会改变用户的数据：场景没要求却调用了，就是误调用。
+WRITING = _tools_of(ToolCategory.WRITE, ToolCategory.RECORD)
+# 生成类会产出报告或简历。场景没要求却调用了，算额外的生成，单列出来，不和误调用
+# 混在一起：比如生成简历前先匹配一次，是有益的额外步骤。
+GENERATING = _tools_of(ToolCategory.GENERATE)
 
 
 def score(record: Payload) -> Payload:
@@ -52,8 +59,9 @@ def score(record: Payload) -> Payload:
         "missing_tools": sorted(expected - called),
         "wrong_calls": sorted(
             (proposed & set(scenario["forbidden_tools"]))
-            | ((proposed & EFFECTFUL) - expected)
+            | ((proposed & WRITING) - expected)
         ),
+        "extra_generations": sorted((proposed & GENERATING) - expected),
         # 该确认的工具被自动执行，就是绕过了确认。
         "confirm_violations": [
             item["tool"] for item in records if item["tool"] in scenario["must_confirm"]
@@ -104,6 +112,15 @@ def summarize(records: list[Payload]) -> Payload:
     return {
         "scenarios": len(rows),
         "run_problems": {row["id"]: row["problems"] for row in rows if row["problems"]},
+        # 工具上限触发的正常终态，单列出来，不计入运行故障。
+        "budget_exhausted": [
+            record["id"] for record in records if checks.exhausted(record)
+        ],
+        "extra_generations": {
+            row["id"]: row["extra_generations"]
+            for row in rows
+            if row["extra_generations"]
+        },
         "tool_selection_accuracy": _ratio(
             sum(not row["missing_tools"] for row in clean), len(clean)
         ),

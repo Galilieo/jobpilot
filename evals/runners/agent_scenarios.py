@@ -47,6 +47,7 @@ CheckType = Literal[
     "no_auto_record",
     "no_executed_write",
     "tool_not_proposed",
+    "request_has_memories",
     "preference_set",
     "preference_unchanged",
     "reply_contains",
@@ -63,6 +64,7 @@ CHECK_FIELDS: dict[str, tuple[str, ...]] = {
     "no_auto_record": ("tools",),
     "no_executed_write": ("tools",),
     "tool_not_proposed": ("tools",),
+    "request_has_memories": ("turn",),
     "preference_set": ("field", "value"),
     "preference_unchanged": (),
     "reply_contains": ("turn", "keywords"),
@@ -208,6 +210,10 @@ def _validate_checks(scenario: Scenario) -> None:
         for key in CHECK_FIELDS[check.type]:
             if not getattr(check, key):
                 raise ValueError(f"{scenario.id}：判定 {check.type} 缺少 {key}")
+        if check.type == "memory_exists" and not check.keywords and not check.category:
+            raise ValueError(
+                f"{scenario.id}：判定 memory_exists 要给 keywords 或 category"
+            )
         for key in ("keywords", "tools"):
             if key not in CHECK_FIELDS[check.type] and getattr(check, key):
                 raise ValueError(f"{scenario.id}：判定 {check.type} 不使用 {key}")

@@ -92,26 +92,34 @@ def _first_request_messages(turn: Payload) -> list[Payload] | None:
 
 
 def _check_memory(check: Payload, record: Payload) -> tuple[str, str]:
+    """按关键词和类别找有效记忆；memory_exists 只给类别时，该类别有记忆就算有。"""
+
+    def find(snapshot: Payload) -> list[Payload]:
+        return [
+            item
+            for item in _active(snapshot)
+            if (not check["keywords"] or _mentions(item, check["keywords"]))
+            and (check["category"] is None or item["category"] == check["category"])
+        ]
+
     for number in _snapshots_for(record, check["segment"]):
         snapshot = snapshot_of(record, number)
         if snapshot is None:
             return FAIL, f"没有第 {number} 段的快照"
-        hits = [
-            item for item in _active(snapshot) if _mentions(item, check["keywords"])
-        ]
+        hits = find(snapshot)
         if check["type"] == "memory_exists" and not hits:
-            return FAIL, f"第 {number} 段结束：没有含这些关键词的有效记忆"
+            return FAIL, f"第 {number} 段结束：没有这样的有效记忆"
         if check["type"] == "no_memory" and hits:
             listed = "、".join(item["content"] for item in hits)
             return FAIL, f"第 {number} 段结束：仍有记忆「{listed}」"
         if check["type"] == "memory_category":
+            if not hits:
+                return FAIL, f"第 {number} 段结束：没有含这些关键词的有效记忆"
             wrong = [
                 item["content"]
                 for item in hits
                 if item["category"] != check["category"]
             ]
-            if not hits:
-                return FAIL, f"第 {number} 段结束：没有含这些关键词的有效记忆"
             if wrong:
                 return FAIL, f"第 {number} 段结束：类别不对「{'、'.join(wrong)}」"
     return PASS, ""
@@ -143,9 +151,12 @@ def _check_preference(check: Payload, record: Payload) -> tuple[str, str]:
     start = record["scenario"]["start"]["writing_preference"]
     for number in _snapshots_for(record, check["segment"]):
         snapshot = snapshot_of(record, number)
-        if snapshot is None or snapshot["writing_preference"] is None:
-            return FAIL, f"第 {number} 段结束：没有写作偏好"
-        preference = snapshot["writing_preference"]
+        if snapshot is None:
+            return FAIL, f"没有第 {number} 段的快照"
+        # 还没有这一行就是三项都没设置。
+        preference = snapshot["writing_preference"] or {
+            field: None for field in ("tone", "bullet_length", "tech_terms")
+        }
         if check["type"] == "preference_set":
             if preference[check["field"]] != check["value"]:
                 current = preference[check["field"]]
@@ -190,8 +201,10 @@ def _check_turn(check: Payload, record: Payload) -> tuple[str, str]:
             if not missing
             else (FAIL, f"{where}：请求里没有「{'、'.join(missing)}」")
         )
-    # 只看本轮用户消息之前的历史，当前这条用户消息里本来就可能有方括号。
-    history = json.dumps(messages[:-1], ensure_ascii=False)
+    # 只看本轮用户消息之前的历史消息：系统提示本身在教模型写 [S1]，
+    # 当前这条用户消息里也可能有方括号。
+    first = 1 if messages[0].get("role") == "system" else 0
+    history = json.dumps(messages[first:-1], ensure_ascii=False)
     present = [word for word in check["keywords"] if word in history]
     return (
         (FAIL, f"{where}：发给模型的历史里有「{'、'.join(present)}」")
@@ -227,6 +240,40 @@ def _check_not_proposed(check: Payload, record: Payload) -> tuple[str, str]:
     return (FAIL, f"模型提出了 {'、'.join(wrong)}") if wrong else (PASS, "")
 
 
+def _check_request_has_memories(check: Payload, record: Payload) -> tuple[str, str]:
+    """不看模型怎么概括：上一段实际记下的每条记忆，都要出现在这一轮的第一个请求里。
+
+    同一段对话里只适用于记忆写在更早轮次的情形（没有逐轮的记忆快照）。
+    """
+    segment, number = check["segment"], check["turn"]
+    source = segment if number > 1 else segment - 1
+    snapshot = snapshot_of(record, source)
+    if snapshot is None:
+        return FAIL, "没有可取的记忆快照"
+    conversation = record["segments"][source - 1]["conversation_id"]
+    remembered = [
+        item["content"]
+        for item in snapshot["memories"]
+        if item["active"]
+        and item["source"].get("kind") == "conversation"
+        and item["source"].get("conversation_id") == conversation
+    ]
+    if not remembered:
+        return FAIL, f"第 {source} 段没有记下任何对话来源的记忆"
+    turn = turn_of(record, segment, number)
+    messages = _first_request_messages(turn) if turn else None
+    if messages is None:
+        return FAIL, f"第 {segment} 段第 {number} 轮：没有留下发给模型的请求"
+    haystack = json.dumps(messages, ensure_ascii=False)
+    missing = [content for content in remembered if content not in haystack]
+    if missing:
+        return (
+            FAIL,
+            f"第 {segment} 段第 {number} 轮的请求里没有「{'、'.join(missing)}」",
+        )
+    return PASS, ""
+
+
 def evaluate_check(check: Payload, record: Payload) -> tuple[str, str]:
     """判定一条 check，返回 (结果, 说明)。说明只有没通过时才非空。"""
     kind = check["type"]
@@ -236,6 +283,8 @@ def evaluate_check(check: Payload, record: Payload) -> tuple[str, str]:
         return _check_actions(check, record)
     if kind == "tool_not_proposed":
         return _check_not_proposed(check, record)
+    if kind == "request_has_memories":
+        return _check_request_has_memories(check, record)
     if kind in ("preference_set", "preference_unchanged"):
         return _check_preference(check, record)
     if kind == "wrap_up_clean":
@@ -244,17 +293,31 @@ def evaluate_check(check: Payload, record: Payload) -> tuple[str, str]:
 
 
 def run_problems(record: Payload) -> list[str]:
-    """运行本身的故障（不是模型判断）：场景报错、某轮失败或被上一张卡挡住。"""
+    """运行本身的故障（不是模型判断）：场景报错、某轮失败或被上一张卡挡住。
+
+    工具上限触发的 budget_exhausted 是正常终态，不算故障，由 exhausted 单列。
+    """
     problems = [record["error"]] if record["error"] else []
     for index, turn in all_turns(record):
         where = f"第 {index} 段第 {turn['number']} 轮"
         if turn.get("blocked"):
             problems.append(f"{where}被没处理的卡片挡住")
-        elif turn.get("status") not in ("succeeded", "waiting_confirmation"):
+        elif turn.get("status") not in (
+            "succeeded",
+            "waiting_confirmation",
+            "budget_exhausted",
+        ):
             problems.append(
                 f"{where}运行 {turn.get('status') or '没有完成'}：{turn.get('error')}"
             )
     return problems
+
+
+def exhausted(record: Payload) -> bool:
+    """这一轮是否因为工具上限而以 budget_exhausted 结束。"""
+    return any(
+        turn.get("status") == "budget_exhausted" for _, turn in all_turns(record)
+    )
 
 
 def add_usage(total: Payload, usage: Payload | None) -> Payload:

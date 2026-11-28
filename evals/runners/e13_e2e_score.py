@@ -47,7 +47,9 @@ def score(record: Payload) -> Payload:
     raw = {
         marker for _, turn in turns for marker in checks.markers_of(turn.get("reply"))
     }
-    if citations and expected & cited:
+    if not scenario["should_search"]:
+        citation = "not_applicable"
+    elif citations and expected & cited:
         citation = "cited_ok"
     elif citations:
         citation = "wrong_target_marker"
