@@ -770,7 +770,7 @@ Agent 该搜时是否调用、不该搜时是否不调用、引用是否带对�
 | 模型请求 | 8 | 14 |
 | 费用 | 0.047 元 | 0.078 元 |
 
-明确说「之前」「我记得」的场景都搜了，引用都指对了；只问当前岗位的场景没有误搜；没答案的场景搜了 4 次，如实说没找到。「信息只在旧对话里」的两个测试场景（`e13-test-03`、`04`）都没有搜，模型把它当成一般问题。失败案例和局限见 [E13 端到端报告](reports/e13-e2e-ab-20261128.md)。
+明确说「之前」「我记得」的场景都搜了，引用都指对了；只问当前岗位的场景没有误搜；没答案的场景搜了 4 次，如实说没找到，用户也判为没有编造。「信息只在旧对话里」的两个测试场景（`e13-test-03`、`04`）都没有搜，模型把它当成一般问题。失败案例和局限见 [E13 端到端报告](reports/e13-e2e-ab-20261128.md)。
 
 ```bash
 export JOBPILOT_EVAL_BUDGET=evals/results/ab-ledger-test-b1cbbb6.json
@@ -840,7 +840,7 @@ uv run --project jobpilot --locked python -m evals.runners.e12_score evals/resul
 - `e8-test-06`：「我每周只能到岗三天」被记成了记忆。每周到岗天数属于求职条件。程序兜底只覆盖了限定意向城市，到岗、时长没有。
 - `e8-test-02`：「别用列表，直接说结论」模型口头答应，没有写进记忆；和 E12 的 `e12-test-20` 是同一句话。
 
-**人工判定**（待用户标注）：盲标表在 `evals/datasets/ab/labels/`。在仓库根目录运行 `python -m evals.runners.label_server`，打开 http://127.0.0.1:8766 逐条点选，改动即时写回这些 CSV。内容是否忠实于原话，测试集 6 条、开发集重跑 5 条；下一段是否用到或遵守，测试集 1 条、开发集重跑 2 条。任务书预估的约 30 条和 20 条偏高。填完后：
+**人工判定**（2026-11-28 用户标完）：盲标表在 `evals/datasets/ab/labels/`。内容是否忠实于原话，测试集 6 条、开发集重跑 5 条；下一段是否用到或遵守，测试集 1 条、开发集重跑 2 条。任务书预估的约 30 条和 20 条偏高。结果：测试集内容忠实率 100%（6/6），下一段用到或遵守 100%（1/1）；开发集重跑是 5/5 和 2/2，全部判为正面。要改判定，在仓库根目录运行 `python -m evals.runners.label_server`，打开 http://127.0.0.1:8766 逐条点选，改动即时写回这些 CSV，然后重新计分：
 
 ```bash
 uv run --project jobpilot --locked python -m evals.runners.e8_score evals/results/ab-e8-test-off-d56c1285143c.json --labels evals/datasets/ab/labels --import-labels
