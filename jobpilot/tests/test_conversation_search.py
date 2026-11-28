@@ -361,9 +361,13 @@ async def test_search_redacts_multiline_phone_before_serialization(
         ).is_success
 
     assert len(captured) == 1
-    assert "[PHONE]" in captured[0]
-    assert "138" not in captured[0]
-    assert "5678" not in captured[0]
+    payload = json.loads(captured[0].split("\n", 1)[1].rsplit("\n", 1)[0])
+    snippets = [row["snippet"] for row in payload["hits"]]
+    assert len(snippets) == 1
+    assert "[PHONE]" in snippets[0]
+    assert "138" not in snippets[0]
+    assert "1234" not in snippets[0]
+    assert "5678" not in snippets[0]
 
 
 async def test_vector_results_precede_pending_keyword_backfill_and_dedupe(
