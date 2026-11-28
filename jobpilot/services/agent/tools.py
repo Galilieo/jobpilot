@@ -201,7 +201,9 @@ TOOLS = {
         _register(
             "record_application",
             ToolCategory.WRITE,
-            "提议记录用户已经完成的投递及所用简历版本，须用户确认",
+            "提议记录用户已经完成的投递及所用简历版本，须用户确认。"
+            "任务状态里当前岗位的 resume 为 null 表示还没有定制简历，"
+            "这时说明原因，不要调用",
             RecordApplicationArgs,
             prepare_application,
         ),
