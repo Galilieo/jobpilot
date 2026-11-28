@@ -48,3 +48,29 @@ def completion_usage(
     if adapter in {ProtocolAdapter.DEEPSEEK, ProtocolAdapter.OPENAI}:
         return response.usage
     raise ValueError(f"不支持的协议适配器：{adapter}")
+
+
+def prompt_cache_hit_tokens(
+    adapter: ProtocolAdapter, usage: CompletionUsage | None
+) -> int | None:
+    """提取缓存命中的输入 token；超界或负数视为无效并记为空。"""
+    if usage is None:
+        return None
+    if adapter == ProtocolAdapter.DEEPSEEK:
+        raw = getattr(usage, "prompt_cache_hit_tokens", None)
+    elif adapter == ProtocolAdapter.OPENAI:
+        details = getattr(usage, "prompt_tokens_details", None)
+        raw = getattr(details, "cached_tokens", None) if details is not None else None
+    else:
+        raise ValueError(f"不支持的协议适配器：{adapter}")
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        return None
+    prompt = getattr(usage, "prompt_tokens", None)
+    if (
+        raw < 0
+        or isinstance(prompt, bool)
+        or not isinstance(prompt, int)
+        or raw > prompt
+    ):
+        return None
+    return raw

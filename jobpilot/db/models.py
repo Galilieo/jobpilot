@@ -328,6 +328,14 @@ class ModelCall(Base):
         CheckConstraint(
             "completion_tokens >= 0", name="ck_model_call_completion_tokens"
         ),
+        CheckConstraint(
+            "prompt_cache_hit_tokens >= 0", name="ck_model_call_cache_hit_tokens"
+        ),
+        CheckConstraint(
+            "prompt_cache_hit_tokens IS NULL OR "
+            "(prompt_tokens IS NOT NULL AND prompt_cache_hit_tokens <= prompt_tokens)",
+            name="ck_model_call_cache_hit_bound",
+        ),
         CheckConstraint("reserved_tokens > 0", name="ck_model_call_reserved_tokens"),
         Index("ix_model_call_run_id_user_id", "run_id", "user_id"),
         Index("ix_model_call_budget_run_id", "budget_run_id"),
@@ -350,6 +358,7 @@ class ModelCall(Base):
     latency_ms: Mapped[int | None]
     prompt_tokens: Mapped[int | None]
     completion_tokens: Mapped[int | None]
+    prompt_cache_hit_tokens: Mapped[int | None]
 
 
 class FactKind(StrEnum):

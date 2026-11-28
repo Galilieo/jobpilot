@@ -36,6 +36,7 @@ from jobpilot.db.runs import ACTIVE_RUN_STATUSES
 from jobpilot.services.model_protocol import (
     completion_usage,
     context_overflow,
+    prompt_cache_hit_tokens,
     protocol_parameters,
 )
 from jobpilot.services.prompts import Prompt, load_prompt
@@ -352,6 +353,7 @@ async def _send_once(
     # 但我们拿不到用量，不能记成 0。
     outcome = CallOutcome.UNKNOWN
     usage: CompletionUsage | None = None
+    cache_hits: int | None = None
     try:
         if tools or on_text is not None:
             response = await _tool_completion(
@@ -369,6 +371,7 @@ async def _send_once(
                 client, model_settings, sanitized_messages, json_output, profile.adapter
             )
         usage = completion_usage(profile.adapter, response)
+        cache_hits = prompt_cache_hit_tokens(profile.adapter, usage)
         # 先记为 invalid_output：validate 抛出任何异常都按校验失败结算。
         outcome = CallOutcome.INVALID_OUTPUT
         if not response.choices:
@@ -387,7 +390,9 @@ async def _send_once(
     finally:
         # 进程被杀时 finally 可能不执行，登记行仍保留 unknown 和空用量。
         latency_ms = int((monotonic() - started) * 1000)
-        await _settle_call(session_factory, call_id, outcome, latency_ms, usage)
+        await _settle_call(
+            session_factory, call_id, outcome, latency_ms, usage, cache_hits
+        )
 
 
 def request_messages_for_model(
@@ -694,6 +699,7 @@ async def _settle_call(
     outcome: CallOutcome,
     latency_ms: int,
     usage: CompletionUsage | None,
+    cache_hits: int | None = None,
 ) -> None:
     """用另一个独立事务回填结果、耗时和用量；没收到响应时用量留空。"""
     async with session_factory.begin() as session:
@@ -705,5 +711,6 @@ async def _settle_call(
                 latency_ms=latency_ms,
                 prompt_tokens=usage.prompt_tokens if usage else None,
                 completion_tokens=usage.completion_tokens if usage else None,
+                prompt_cache_hit_tokens=cache_hits,
             )
         )

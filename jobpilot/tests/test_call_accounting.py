@@ -17,6 +17,7 @@ from openai import APIStatusError, APITimeoutError, AsyncOpenAI
 from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 from pydantic import BaseModel
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from jobpilot.config import (
@@ -569,3 +570,110 @@ async def test_model_adapters_distinguish_overflow_from_bad_request(
     assert outcomes_and_usage(await calls_of(session_factory, run)) == {
         ("http_error", None, None)
     }
+
+
+@pytest.mark.parametrize(
+    ("prompt_tokens", "cache_hits"),
+    [
+        (10, -1),
+        (10, 11),
+        (None, 5),
+    ],
+)
+async def test_model_call_cache_hit_tokens_check_constraints(
+    session_factory: async_sessionmaker[AsyncSession],
+    run: AiRun,
+    prompt_tokens: int | None,
+    cache_hits: int,
+) -> None:
+    with pytest.raises(IntegrityError):
+        async with session_factory.begin() as session:
+            session.add(
+                ModelCall(
+                    user_id=run.user_id,
+                    run_id=run.run_id,
+                    purpose="rewrite",
+                    model="deepseek-chat",
+                    outcome="success",
+                    latency_ms=10,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=3 if prompt_tokens is not None else None,
+                    prompt_cache_hit_tokens=cache_hits,
+                )
+            )
+
+
+@pytest.mark.parametrize(
+    ("adapter", "usage", "expected_cache_hits"),
+    [
+        (
+            ProtocolAdapter.DEEPSEEK,
+            {
+                "prompt_tokens": 120,
+                "completion_tokens": 30,
+                "total_tokens": 150,
+                "prompt_cache_hit_tokens": 80,
+            },
+            80,
+        ),
+        (
+            ProtocolAdapter.OPENAI,
+            {
+                "prompt_tokens": 120,
+                "completion_tokens": 30,
+                "total_tokens": 150,
+                "prompt_tokens_details": {"cached_tokens": 64},
+            },
+            64,
+        ),
+        (
+            ProtocolAdapter.DEEPSEEK,
+            {
+                "prompt_tokens": 12,
+                "completion_tokens": 3,
+                "total_tokens": 15,
+                "prompt_cache_hit_tokens": 99,
+            },
+            None,
+        ),
+    ],
+)
+async def test_model_adapters_record_prompt_cache_hit_tokens(
+    session_factory: async_sessionmaker[AsyncSession],
+    run: AiRun,
+    monkeypatch: pytest.MonkeyPatch,
+    adapter: ProtocolAdapter,
+    usage: dict[str, Any],
+    expected_cache_hits: int | None,
+) -> None:
+    monkeypatch.setitem(
+        settings.model_profiles,
+        "cache-test",
+        ModelProfile(adapter=adapter, context_window=32_000, max_output_tokens=1200),
+    )
+    monkeypatch.setattr(settings, "rewrite", ModelSettings(model_name="cache-test"))
+
+    def respond(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "id": "test",
+                "object": "chat.completion",
+                "created": 1,
+                "model": "cache-test",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": "ok"},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": usage,
+            },
+        )
+
+    async with fake_upstream(respond) as client:
+        await send(session_factory, run, client)
+
+    [call] = await calls_of(session_factory, run)
+    assert call.prompt_cache_hit_tokens == expected_cache_hits
