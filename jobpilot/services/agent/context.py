@@ -148,6 +148,10 @@ def _history_content(message: Message, *, current: bool) -> str:
         return render_user_content(
             message.content, [item["text"] for item in message.attachments_json]
         )
+    if message.role == MessageRole.ASSISTANT and not current:
+        from jobpilot.services.agent.citations import strip_citation_markers
+
+        return strip_citation_markers(message.content)
     return message.content
 
 

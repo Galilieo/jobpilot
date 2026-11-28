@@ -26,6 +26,7 @@ from jobpilot.db.conversations import (
 from jobpilot.db.jobs import JobLockConflict, lock_job_for_binding
 from jobpilot.db.models import Conversation, MessageRole, RunStatus
 from jobpilot.db.session import read_snapshot
+from jobpilot.services.agent.citations import resolve_message_citations
 from jobpilot.services.agent.runtime import (
     ConfirmationStatus,
     card_payload,
@@ -74,6 +75,7 @@ class MessageOut(BaseModel):
     content: str
     attachments_json: list[dict[str, Any]]
     steps_json: list[dict[str, Any]]
+    citations: list[dict[str, Any]] = []
     created_at: datetime
 
 
@@ -138,6 +140,7 @@ async def get_conversation(
         conversation = await require_conversation(user.user_id, db, conversation_id)
         messages = await conversation_messages(user.user_id, db, conversation_id)
         resolved_steps = await resolve_search_steps(db, user.user_id, messages)
+        resolved_citations = await resolve_message_citations(db, user.user_id, messages)
         run = await latest_agent_run(user.user_id, db, conversation_id)
         card = await latest_confirmation(user.user_id, db, run.run_id) if run else None
         decided = await latest_decided_action(user.user_id, db, conversation_id)
@@ -151,12 +154,19 @@ async def get_conversation(
     return ConversationDetail(
         **ConversationOut.model_validate(conversation).model_dump(),
         messages=[
-            (
-                MessageOut.model_validate(message).model_copy(
-                    update={"steps_json": resolved_steps[message.message_id]}
-                )
-                if message.message_id in resolved_steps
-                else MessageOut.model_validate(message)
+            MessageOut.model_validate(message).model_copy(
+                update={
+                    **(
+                        {"steps_json": resolved_steps[message.message_id]}
+                        if message.message_id in resolved_steps
+                        else {}
+                    ),
+                    **(
+                        {"citations": resolved_citations[message.message_id]}
+                        if message.message_id in resolved_citations
+                        else {}
+                    ),
+                }
             )
             for message in messages
         ],

@@ -34,6 +34,7 @@ from jobpilot.db.models import (
 )
 from jobpilot.services.agent.actions import undo_write, verify_action_version
 from jobpilot.services.agent.application_actions import confirm_application
+from jobpilot.services.agent.citations import resolve_message_citations
 from jobpilot.services.agent.context import build_memory_snapshot, render_user_content
 from jobpilot.services.agent.memory_actions import RECORD_TOOLS
 from jobpilot.services.agent.questions import validate_card_decision
@@ -110,14 +111,18 @@ def _replay(
     action: AgentAction | None = None,
     messages: tuple[Message, ...] = (),
     resolved_steps: dict[UUID, list[Payload]] | None = None,
+    resolved_citations: dict[UUID, list[Payload]] | None = None,
 ) -> StreamingResponse:
     stream = EventStream()
     steps_map = resolved_steps or {}
+    citations_map = resolved_citations or {}
     for message in messages:
         if message.role == MessageRole.ASSISTANT and message.content:
             event = "error" if run.status == RunStatus.FAILED else "text"
             key = "message" if event == "error" else "text"
             stream.emit(event, {key: message.content})
+            if event == "text" and (cits := citations_map.get(message.message_id)):
+                stream.emit("citations", {"citations": cits})
         elif message.role == MessageRole.TOOL:
             for step in steps_map.get(message.message_id, message.steps_json):
                 if "tool" in step:
@@ -138,9 +143,14 @@ async def _reattach(db: DbSession, runtime: Runtime, run: AiRun) -> StreamingRes
     card = await pending_action(run.user_id, db, run.run_id)
     messages = await run_messages(run.user_id, db, run.run_id)
     resolved_steps = await resolve_search_steps(db, run.user_id, messages)
+    resolved_citations = await resolve_message_citations(db, run.user_id, messages)
     await db.commit()
     return _replay(
-        run, card=card, messages=tuple(messages), resolved_steps=resolved_steps
+        run,
+        card=card,
+        messages=tuple(messages),
+        resolved_steps=resolved_steps,
+        resolved_citations=resolved_citations,
     )
 
 

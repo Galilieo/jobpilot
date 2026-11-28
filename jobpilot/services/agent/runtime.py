@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
 from dataclasses import replace
 from enum import StrEnum
 from time import monotonic
@@ -36,6 +36,10 @@ from jobpilot.db.models import (
 )
 from jobpilot.db.runs import finish_run
 from jobpilot.diagnostics import describe_error, error_locations
+from jobpilot.services.agent.citations import (
+    extract_validated_citations,
+    resolve_citation_locators,
+)
 from jobpilot.services.agent.compaction import (
     CompactConflict,
     CompactSchedule,
@@ -357,6 +361,9 @@ async def _drive(
         action_id,
         StopReason.BUDGET_EXHAUSTED if stopped else None,
         from_model=not notice,
+        citation_sources=(
+            snapshot.values.get("citation_sources", ()) if not notice else ()
+        ),
     )
     return True
 
@@ -422,7 +429,15 @@ async def _finish(
     stop_reason: StopReason | None = None,
     *,
     from_model: bool = False,
+    citation_sources: Sequence[Payload] = (),
 ) -> None:
+    citations = (
+        extract_validated_citations(reply, citation_sources)
+        if from_model and reply
+        else []
+    )
+    steps = [{"citations": citations}] if citations else []
+    resolved_citations: list[Payload] = []
     async with sessions.begin() as session:
         run = await owned_agent_run(
             original.user_id,
@@ -440,7 +455,11 @@ async def _finish(
         run.stop_reason = stop_reason
         # 程序生成的固定提示另用键名，跨对话索引只收模型写的答复。
         key = "final" if from_model else "notice"
-        await add_message(session, run, MessageRole.ASSISTANT, key, reply)
+        await add_message(session, run, MessageRole.ASSISTANT, key, reply, steps=steps)
+        if citations:
+            resolved_citations = await resolve_citation_locators(
+                session, run.user_id, citations
+            )
         action = (
             await find_action(run.user_id, session, action_id) if action_id else None
         )
@@ -452,4 +471,6 @@ async def _finish(
         # 固定提示没有经过模型流，要单独发；发前先清掉之前可能流出的草稿文字。
         stream.emit("text_reset", {})
         stream.emit("text", {"text": reply})
+    elif resolved_citations:
+        stream.emit("citations", {"citations": resolved_citations})
     stream.emit("done", done_event(run, action))

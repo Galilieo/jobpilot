@@ -80,6 +80,7 @@ def _hit_payload(
             hit.source_text, hit.span_start, hit.span_end, spans=spans
         ),
         "source": result.source,
+        "_message_id": str(hit.message_id),
         "_span_start": hit.span_start,
         "_span_end": hit.span_end,
     }

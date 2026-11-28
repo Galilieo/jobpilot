@@ -36,6 +36,10 @@ from jobpilot.db.models import (
 from jobpilot.db.session import read_snapshot
 from jobpilot.services.agent.actions import apply_write, bind_job, lock_agent_job
 from jobpilot.services.agent.arguments import JobArgs, ParseJobArgs
+from jobpilot.services.agent.citations import (
+    mark_delivered_refs,
+    register_citable_sources,
+)
 from jobpilot.services.agent.context import (
     agent_system_message,
     build_context,
@@ -532,7 +536,16 @@ async def _execute_tool(agent: AgentDeps, state: AgentState) -> AgentState:
         agent.emit("tool_end", summarize_tool_call(call, result))
     else:
         await _record(agent, call, result)
-    messages = [*state["messages"], _tool_message(call, result)]
+    sources, model_result = register_citable_sources(
+        state.get("citation_sources", []),
+        call["name"],
+        result,
+        current_conversation_id=agent.conversation_id,
+    )
+    tool_msg = _tool_message(call, model_result)
+    if sources:
+        sources = mark_delivered_refs(sources, str(tool_msg["content"]))
+    messages = [*state["messages"], tool_msg]
     updates: AgentState = {
         **tool_update,
         "seconds_left": agent.seconds_left,
@@ -540,6 +553,7 @@ async def _execute_tool(agent: AgentDeps, state: AgentState) -> AgentState:
         "calls": remaining,
         "tools_left": state["tools_left"] - 1,
         "next_tool": "select_tool",
+        "citation_sources": sources,
     }
     if result.get("status") == "budget_exhausted":
         return {**updates, **_exhausted()}

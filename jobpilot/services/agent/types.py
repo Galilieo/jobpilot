@@ -83,6 +83,7 @@ class AgentState(TypedDict, total=False):
     # 工具次数用完后已让模型不调工具再答一次；运行仍记为额度用完。
     tool_limit_reached: bool
     asked: bool
+    citation_sources: list[Payload]
     message_used_as_jd: bool
     input_clean: bool
     external_context_read: bool

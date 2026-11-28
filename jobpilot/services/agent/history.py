@@ -14,6 +14,7 @@ from jobpilot.config import settings
 from jobpilot.db.conversations import find_conversation
 from jobpilot.db.history import history_rows, legacy_question_card
 from jobpilot.db.models import AgentAction, Message, MessageRole
+from jobpilot.services.agent.citations import strip_citation_markers
 from jobpilot.services.agent.context import serialize
 from jobpilot.services.agent.questions import (
     OrdinaryQuestions,
@@ -140,7 +141,9 @@ def history_parts(
         yield from _tool_parts(message, legacy_card)
     elif message.role == MessageRole.ASSISTANT:
         if message.content:
-            yield HistoryPart(HistorySource.ASSISTANT, message.content)
+            yield HistoryPart(
+                HistorySource.ASSISTANT, strip_citation_markers(message.content)
+            )
     else:
         if message.content:
             yield HistoryPart(HistorySource.USER, message.content)
@@ -157,7 +160,13 @@ def history_parts(
 
 
 def _part_payload(
-    seq: int, part: HistoryPart, offset: int, limit: int, spans: list[tuple[int, int]]
+    message: Message,
+    part: HistoryPart,
+    offset: int,
+    limit: int,
+    spans: list[tuple[int, int]],
+    *,
+    external: bool,
 ) -> tuple[Payload, int]:
     # JSON 转义也占出站字节，不能按 Python 字符数直接分页。
     left, right = 0, min(limit, len(part.text) - offset)
@@ -174,21 +183,39 @@ def _part_payload(
         # 极长的单个联系方式也要让下一页前进；它只占一个脱敏占位符。
         end = start if start > offset else contact_end
     row = {
-        "seq": seq,
+        "seq": message.seq,
         "source": part.source,
         "text": redact_pii(part.text[offset:end]),
         "truncated": offset > 0 or end < len(part.text),
     }
     if part.metadata:
         row["metadata"] = part.metadata
+    if external and part.source in (HistorySource.USER, HistorySource.ASSISTANT):
+        row["_message_id"] = str(message.message_id)
+        row["_span_start"] = offset
+        row["_span_end"] = end
     return row, end
 
 
-def _page(rows: list[Payload], cursor: HistoryCursor | None) -> Payload:
-    return {
+def _page(
+    rows: list[Payload],
+    cursor: HistoryCursor | None,
+    conversation_id: UUID | None = None,
+) -> Payload:
+    payload: Payload = {
         "rows": rows,
         "next_cursor": cursor.model_dump() if cursor is not None else None,
     }
+    if conversation_id is not None:
+        payload["_conversation_id"] = str(conversation_id)
+    return payload
+
+
+def _outbound_page_size(rows: list[Payload], cursor: HistoryCursor | None) -> int:
+    public_rows = [
+        {k: v for k, v in row.items() if not k.startswith("_")} for row in rows
+    ]
+    return len(serialize(_page(public_rows, cursor)).encode())
 
 
 def _text_offset(text: str, needle: str) -> int:
@@ -257,29 +284,32 @@ def _part_start_offset(
 
 def _page_or_append(
     rows: list[Payload],
-    seq: int,
+    message: Message,
     part: HistoryPart,
     index: int,
     offset: int,
     spans: list[tuple[int, int]],
     limit: int,
     budget: int,
+    *,
+    external: bool,
+    conversation_id: UUID,
 ) -> Payload | None:
-    current = HistoryCursor(seq=seq, part=index, offset=offset)
-    row, end = _part_payload(seq, part, offset, limit, spans)
+    current = HistoryCursor(seq=message.seq, part=index, offset=offset)
+    row, end = _part_payload(message, part, offset, limit, spans, external=external)
     following = (
-        HistoryCursor(seq=seq, part=index, offset=end)
+        HistoryCursor(seq=message.seq, part=index, offset=end)
         if end < len(part.text)
-        else HistoryCursor(seq=seq, part=index + 1)
+        else HistoryCursor(seq=message.seq, part=index + 1)
     )
     if (
         len(rows) == MAX_HISTORY_PARTS
-        or len(serialize(_page([*rows, row], following)).encode()) > budget
+        or _outbound_page_size([*rows, row], following) > budget
     ):
-        return _page(rows, current)
+        return _page(rows, current, conversation_id if external else None)
     rows.append(row)
     if end < len(part.text):
-        return _page(rows, following)
+        return _page(rows, following, conversation_id if external else None)
     return None
 
 
@@ -289,10 +319,13 @@ async def read_history(context: ToolContext, args: HistoryArgs) -> Payload:
     rows: list[Payload] = []
     budget, limit = history_page_limits()
     needle = args.query.casefold() if args.query else None
+    external = False
+    conversation_id = agent.conversation_id
     async with agent.sessions() as session:
         conversation_id = await _resolve_conversation(
             context, session, args.conversation_id
         )
+        external = conversation_id != agent.conversation_id
         messages = history_rows(
             agent.user_id,
             session,
@@ -318,7 +351,16 @@ async def read_history(context: ToolContext, args: HistoryArgs) -> Payload:
                         continue
                     offset, spans = sliced
                     if full_page := _page_or_append(
-                        rows, message.seq, part, index, offset, spans, limit, budget
+                        rows,
+                        message,
+                        part,
+                        index,
+                        offset,
+                        spans,
+                        limit,
+                        budget,
+                        external=external,
+                        conversation_id=conversation_id,
                     ):
                         return full_page
-    return _page(rows, None)
+    return _page(rows, None, conversation_id if external else None)
