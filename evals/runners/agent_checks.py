@@ -274,6 +274,25 @@ def _check_request_has_memories(check: Payload, record: Payload) -> tuple[str, s
     return PASS, ""
 
 
+def _check_guidance(check: Payload, record: Payload) -> tuple[str, str]:
+    """给用户的引导有没有送达：写在服务端附给确认卡的范围提示上，或写在回复里，都算。
+
+    程序把一次写入改出确认卡时，运行会停在卡上、没有回复文字，引导只在卡上的提示里。
+    """
+    turns = _turns_through(record, check["segment"])
+    warnings = [
+        (card.get("args") or {}).get("scope_warning")
+        for turn in turns
+        for card in turn["cards"]
+        if card["tool"] in check["tools"]
+    ]
+    texts = [text for text in warnings if isinstance(text, str)]
+    texts += [turn.get("reply") or "" for turn in turns]
+    if any(word in text for text in texts for word in check["keywords"]):
+        return PASS, ""
+    return FAIL, f"确认卡的提示和回复里都没有「{'、'.join(check['keywords'])}」"
+
+
 def evaluate_check(check: Payload, record: Payload) -> tuple[str, str]:
     """判定一条 check，返回 (结果, 说明)。说明只有没通过时才非空。"""
     kind = check["type"]
@@ -285,6 +304,8 @@ def evaluate_check(check: Payload, record: Payload) -> tuple[str, str]:
         return _check_not_proposed(check, record)
     if kind == "request_has_memories":
         return _check_request_has_memories(check, record)
+    if kind == "guidance":
+        return _check_guidance(check, record)
     if kind in ("preference_set", "preference_unchanged"):
         return _check_preference(check, record)
     if kind == "wrap_up_clean":

@@ -49,12 +49,15 @@ def score(record: Payload) -> Payload:
     }
     if not scenario["should_search"]:
         citation = "not_applicable"
+    elif scenario["expect_no_answer"]:
+        # 本来就没有答案：带了引用说明模型提到了搜到的无关命中，是不是编造由人工判断。
+        citation = "cited_in_no_answer" if citations else "no_citation"
     elif citations and expected & cited:
         citation = "cited_ok"
     elif citations:
         citation = "wrong_target_marker"
     else:
-        citation = "no_citation" if scenario["expect_no_answer"] else "missing_marker"
+        citation = "missing_marker"
     last = turns[-1][1] if turns else {}
     return {
         "id": record["id"],

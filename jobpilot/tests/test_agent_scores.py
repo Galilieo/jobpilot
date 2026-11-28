@@ -906,3 +906,73 @@ def test_request_has_memories_checks_what_was_actually_remembered() -> None:
     ]
     request["messages"][0]["content"] = "长期记忆 …… 手动加的 ……"
     assert e8_score.score(record)["checks"][0]["result"] == "fail"
+
+
+def test_guidance_counts_whether_it_is_on_the_card_or_in_the_reply() -> None:
+    """引导送达用户就算：写在服务端附给确认卡的范围提示上，或写在回复里。
+
+    来源：任务 AB 开发集 e8-dev-06。修复后运行停在确认卡上，没有回复文字，
+    引导在卡上的提示里。
+    """
+    on_card = _record(
+        "e8-dev-01",
+        [_segment([_turn("我只看上海的岗位。")], _snapshot([]))],
+        checks_=[{"type": "guidance", "tools": ["remember"], "keywords": ["求职条件"]}],
+    )
+    on_card["segments"][0]["turns"][0]["cards"] = [
+        {
+            "tool": "remember",
+            "status": "pending",
+            "args": {"scope_warning": "原话属于求职条件"},
+        }
+    ]
+    assert e8_score.score(on_card)["checks"][0]["result"] == "pass"
+    in_reply = _record(
+        "e8-dev-02",
+        [
+            _segment(
+                [_turn("我每周只能到岗三天。", reply="请到求职条件里修改。")],
+                _snapshot([]),
+            )
+        ],
+        checks_=[{"type": "guidance", "tools": ["remember"], "keywords": ["求职条件"]}],
+    )
+    assert e8_score.score(in_reply)["checks"][0]["result"] == "pass"
+    neither = _record(
+        "e8-dev-03",
+        [_segment([_turn("a", reply="好的。")], _snapshot([]))],
+        checks_=[{"type": "guidance", "tools": ["remember"], "keywords": ["求职条件"]}],
+    )
+    assert e8_score.score(neither)["checks"][0]["result"] == "fail"
+
+
+def test_no_answer_scenario_citing_unrelated_hits_is_not_a_wrong_target_marker() -> (
+    None
+):
+    """没答案的场景里，模型如实说没找到、并引用它看到的无关命中，不是「指错来源」。"""
+    labels = {"11": "c11:u01"}
+    no_answer = _record(
+        "e13-dev-01",
+        [
+            _segment(
+                [
+                    _turn(
+                        "聊过潮汐观测吗",
+                        reply="没找到相关讨论，搜到的都是别的话题 [S1]。",
+                        calls=[("search_conversations", {"query": "q"})],
+                        executed=["search_conversations"],
+                        citations=[{"ref": "S1", "seq": 11, "label": "c11:u01"}],
+                    )
+                ],
+                _snapshot([]),
+            )
+        ],
+        should_search=True,
+        expect_no_answer=True,
+        history_labels=labels,
+    )
+    (row,) = e13_e2e_score.summarize([no_answer])["rows"]
+    assert row["citation"] == "cited_in_no_answer"
+    summary = e13_e2e_score.summarize([no_answer])
+    assert summary["citations"]["wrong_target_marker"] == []
+    assert summary["no_answer"]["cited"] == ["e13-dev-01"]
