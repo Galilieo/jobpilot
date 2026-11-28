@@ -1,4 +1,4 @@
-// 岗位信息：串联基本字段、职责与要求、技术关键词；另导出注入告警供 JD 原文页使用。
+// 岗位信息：串联我的备注、基本字段、职责与要求、技术关键词；另导出注入告警供 JD 原文页使用。
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Divider, Space } from 'antd'
 import type { ReactElement } from 'react'
@@ -8,6 +8,7 @@ import { INJECTION_RULE } from '../../labels'
 import { JOBS_QUERY, OVERVIEW_QUERY, TAILORED_RESUMES_QUERY, jobQuery } from '../../queryKeys'
 import { JobFieldsSection } from './JobFieldsSection'
 import { JobKeywordsSection } from './JobKeywordsSection'
+import { JobNoteSection } from './JobNoteSection'
 import { JobRequirementsSection } from './JobRequirementsSection'
 
 export function JobInfo({ job }: { job: Job }): ReactElement {
@@ -33,6 +34,12 @@ export function JobInfo({ job }: { job: Job }): ReactElement {
   return (
     <Space orientation="vertical" size={16} className="full-width">
       <InjectionAlert flags={job.injection_flags} />
+      <JobNoteSection
+        note={job.note}
+        saving={save.isPending}
+        onSave={(note) => save.mutateAsync({ note })}
+      />
+      <Divider className="section-divider" />
       <JobFieldsSection
         fields={fields}
         overriddenFields={job.overridden_basic_fields}
