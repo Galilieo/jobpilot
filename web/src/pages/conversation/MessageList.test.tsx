@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { ConversationDetail } from '../../api/types'
 import { renderWithProviders } from '../../test/render'
@@ -74,5 +75,51 @@ describe('消息列表', () => {
     )
 
     expect(screen.getByText('你好')).toBeInTheDocument()
+  })
+
+  it('已落盘助手消息的 citations 会传给正文渲染成可点击角标', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <MessageList
+        detail={{
+          ...detail,
+          messages: [
+            {
+              message_id: 'm2',
+              run_id: 'r2',
+              seq: 2,
+              client_message_id: null,
+              role: 'assistant',
+              content: '当时重点问过状态机 [S1]。',
+              attachments_json: [],
+              steps_json: [],
+              citations: [
+                {
+                  ref: 'S1',
+                  conversation_id: 'c2',
+                  seq: 5,
+                  title: '木槿二面',
+                  snippet: '状态机超时恢复',
+                  source_deleted: false,
+                },
+              ],
+              created_at: '',
+            },
+          ],
+        }}
+        live={null}
+        title={() => ''}
+        decide={vi.fn()}
+        refresh={vi.fn()}
+        localHints={[]}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: /S1/ }))
+    expect(screen.getByText('木槿二面')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '查看原文' })).toHaveAttribute(
+      'href',
+      '/conversations/c2#message-5',
+    )
   })
 })

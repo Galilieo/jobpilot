@@ -91,6 +91,31 @@ describe('事件合并', () => {
     turn = applyEvent(turn, { event: 'text', data: { text: '最终回复' } })
     expect(turn.text).toBe('最终回复')
   })
+
+  it('citations 事件记录引用并在新工具开始或 text_reset 时清空', () => {
+    const sample = [
+      {
+        ref: 'S1',
+        conversation_id: 'conv-a',
+        seq: 2,
+        title: '旧对话',
+        snippet: '摘录',
+        source_deleted: false,
+      },
+    ]
+    let turn = emptyTurn()
+    expect(turn.citations).toEqual([])
+    turn = applyEvent(turn, { event: 'citations', data: { citations: sample } })
+    expect(turn.citations).toEqual(sample)
+    turn = applyEvent(turn, { event: 'text_reset', data: {} })
+    expect(turn.citations).toEqual([])
+    turn = applyEvent(turn, { event: 'citations', data: { citations: sample } })
+    turn = applyEvent(turn, {
+      event: 'tool_start',
+      data: { tool: 'list_jobs', tool_call_id: 'call-1' },
+    })
+    expect(turn.citations).toEqual([])
+  })
 })
 
 describe('网络重试', () => {

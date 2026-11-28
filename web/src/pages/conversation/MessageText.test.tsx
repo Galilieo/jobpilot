@@ -1,4 +1,6 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { parseBlocks } from './messageBlocks'
 import { MessageText } from './MessageText'
@@ -55,5 +57,48 @@ describe('助手回复排版', () => {
     expect(screen.getByText('FastAPI').tagName).toBe('CODE')
     expect(container.querySelector('b')).toBeNull()
     expect(container.textContent).toContain('<b>x</b>')
+  })
+
+  it('匹配的 [S1] 渲染角标与来源浮层，已删除显示提示，未登记编号按纯文本显示', async () => {
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter>
+        <MessageText
+          text="之前聊过工作流 [S1]，那段已删 [S2]，未核验 [S99]。"
+          citations={[
+            {
+              ref: 'S1',
+              conversation_id: 'conv-a',
+              seq: 3,
+              title: '木槿一面复盘',
+              snippet: '木槿一面重点问了 Temporal 状态机',
+              source_deleted: false,
+            },
+            {
+              ref: 'S2',
+              conversation_id: 'conv-b',
+              seq: 4,
+              title: null,
+              snippet: null,
+              source_deleted: true,
+            },
+          ]}
+        />
+      </MemoryRouter>,
+    )
+
+    expect(screen.queryByRole('button', { name: /S99/ })).toBeNull()
+    expect(screen.getByText(/未核验 \[S99\]/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /S1/ }))
+    expect(screen.getByText('木槿一面复盘')).toBeInTheDocument()
+    expect(screen.getByText('木槿一面重点问了 Temporal 状态机')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '查看原文' })).toHaveAttribute(
+      'href',
+      '/conversations/conv-a#message-3',
+    )
+
+    await user.click(screen.getByRole('button', { name: /S2/ }))
+    expect(screen.getByText('来源已删除')).toBeInTheDocument()
   })
 })

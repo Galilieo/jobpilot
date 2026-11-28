@@ -173,7 +173,7 @@ export function MessageList(props: MessageListProps): ReactElement {
           role: 'ai',
           content: (
             <MessageAnchor seq={item.seq}>
-              <MessageText text={item.content} />
+              <MessageText text={item.content} citations={item.citations} />
             </MessageAnchor>
           ),
         }
@@ -256,7 +256,7 @@ function liveItems(
       key: 'live:text',
       role: 'ai',
       streaming: true,
-      content: <MessageText text={live.text} />,
+      content: <MessageText text={live.text} citations={live.citations} />,
     })
   } else if (!live.card && !live.steps.some((step) => step.status === 'loading')) {
     items.push({ key: 'live:loading', role: 'ai', loading: true, content: '' })

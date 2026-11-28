@@ -6,13 +6,20 @@ import type {
   AgentToolStep,
   ConversationDetail,
   ConversationMessage,
+  MessageCitation,
 } from '../../api/types'
 
 export type ToolResultStep = Extract<AgentToolStep, { tool: string }>
 
 export type TimelineItem =
   | { type: 'user'; key: string; seq: number; content: string; attachments: AgentTextAttachment[] }
-  | { type: 'assistant'; key: string; seq: number; content: string }
+  | {
+      type: 'assistant'
+      key: string
+      seq: number
+      content: string
+      citations?: MessageCitation[]
+    }
   | { type: 'steps'; key: string; steps: ToolResultStep[] }
   | { type: 'card'; key: string; card: AgentActionCard; outcome: ToolResultStep | null }
   | { type: 'hint'; key: string; text: string }
@@ -95,6 +102,7 @@ export function buildTimeline(detail: ConversationDetail, title: JobTitle): Time
           key: message.message_id,
           seq: message.seq,
           content: message.content,
+          citations: message.citations,
         })
       }
       return

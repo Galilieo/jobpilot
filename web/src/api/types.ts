@@ -84,6 +84,15 @@ export type AgentToolStep =
     >)
   | { confirm: AgentActionCard }
 
+export interface MessageCitation {
+  ref: string
+  conversation_id: string
+  seq: number
+  title: string | null
+  snippet: string | null
+  source_deleted: boolean
+}
+
 export interface ConversationMessage {
   message_id: string
   seq: number
@@ -93,6 +102,7 @@ export interface ConversationMessage {
   content: string
   attachments_json: AgentTextAttachment[]
   steps_json: AgentToolStep[]
+  citations?: MessageCitation[]
   created_at: string
 }
 
@@ -118,6 +128,7 @@ export interface AgentActionResult {
 export type AgentStreamEvent =
   | { event: 'text'; data: { text: string } }
   | { event: 'text_reset'; data: Record<string, unknown> }
+  | { event: 'citations'; data: { citations: MessageCitation[] } }
   | { event: 'tool_start'; data: { tool: string; tool_call_id: string } }
   | { event: 'tool_end'; data: Extract<AgentToolStep, { tool: string }> }
   | { event: 'confirm'; data: AgentActionCard }

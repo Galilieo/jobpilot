@@ -6,6 +6,7 @@ import type { AgentStreamEvent } from './types'
 const KNOWN_EVENTS = new Set<AgentStreamEvent['event']>([
   'text',
   'text_reset',
+  'citations',
   'tool_start',
   'tool_end',
   'confirm',

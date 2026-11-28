@@ -6,6 +6,7 @@ import type {
   AgentStreamEvent,
   AgentTextAttachment,
   ConversationDetail,
+  MessageCitation,
 } from '../../api/types'
 
 // 断线或刷新后，运行没结束就每隔这么久重读一次详情。
@@ -35,13 +36,14 @@ export interface LiveInput {
 export interface LiveTurn {
   input: LiveInput | null
   text: string
+  citations: MessageCitation[]
   steps: LiveStep[]
   card: AgentActionCard | null
   error: string | null
 }
 
 export function emptyTurn(input: LiveInput | null = null): LiveTurn {
-  return { input, text: '', steps: [], card: null, error: null }
+  return { input, text: '', citations: [], steps: [], card: null, error: null }
 }
 
 export function applyEvent(turn: LiveTurn, item: AgentStreamEvent): LiveTurn {
@@ -49,12 +51,15 @@ export function applyEvent(turn: LiveTurn, item: AgentStreamEvent): LiveTurn {
     case 'text':
       return { ...turn, text: turn.text + item.data.text }
     case 'text_reset':
-      return { ...turn, text: '' }
+      return { ...turn, text: '', citations: [] }
+    case 'citations':
+      return { ...turn, citations: item.data.citations }
     case 'tool_start':
       // 调工具前的那段文字不会作为回复保存，跟详情保持一致，开始调工具就清掉。
       return {
         ...turn,
         text: '',
+        citations: [],
         steps: [
           ...turn.steps,
           {
