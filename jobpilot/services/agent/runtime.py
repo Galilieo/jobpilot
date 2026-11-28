@@ -449,6 +449,7 @@ async def _finish(
     elif action and action.result_json and "error" in action.result_json:
         stream.emit("error", action.result_json)
     elif status == RunStatus.BUDGET_EXHAUSTED and not from_model:
-        # 固定提示没有经过模型流，要单独发；模型的答复已经逐字发过。
+        # 固定提示没有经过模型流，要单独发；发前先清掉之前可能流出的草稿文字。
+        stream.emit("text_reset", {})
         stream.emit("text", {"text": reply})
     stream.emit("done", done_event(run, action))

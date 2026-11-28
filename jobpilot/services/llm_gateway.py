@@ -213,6 +213,7 @@ async def request_completion(
     budget: ModelQuota,
     validate: Callable[[ChatCompletion], None] | None = None,
     tools: Sequence[ChatCompletionToolUnionParam] = (),
+    tool_choice: str | None = None,
     on_text: Callable[[str], None] | None = None,
     max_output_tokens: int | None = None,
     max_input_tokens: int | None = None,
@@ -254,6 +255,7 @@ async def request_completion(
                 budget=budget,
                 validate=validate,
                 tools=tools,
+                tool_choice=tool_choice,
                 on_text=emit_text if on_text is not None else None,
                 max_output_tokens=max_output_tokens,
                 max_input_tokens=max_input_tokens,
@@ -311,6 +313,7 @@ async def _send_once(
     budget: ModelQuota,
     validate: Callable[[ChatCompletion], None] | None,
     tools: Sequence[ChatCompletionToolUnionParam],
+    tool_choice: str | None,
     on_text: Callable[[str], None] | None,
     max_output_tokens: int | None,
     max_input_tokens: int | None,
@@ -357,6 +360,7 @@ async def _send_once(
                 sanitized_messages,
                 json_output,
                 tools,
+                tool_choice,
                 on_text,
                 profile.adapter,
             )
@@ -487,12 +491,15 @@ async def _tool_completion(
     messages: Sequence[ChatCompletionMessageParam],
     json_output: bool,
     tools: Sequence[ChatCompletionToolUnionParam],
+    tool_choice: str | None,
     on_text: Callable[[str], None] | None,
     adapter: ProtocolAdapter,
 ) -> ChatCompletion:
     completions = client.with_options(max_retries=0).chat.completions
     arguments = _completion_args(model_settings, messages, json_output, adapter)
     arguments["tools"] = tools or omit
+    if tools and tool_choice is not None:
+        arguments["tool_choice"] = tool_choice
     if on_text is None:
         return await completions.create(**arguments)
     return await _read_completion_stream(completions, arguments, on_text)

@@ -82,6 +82,15 @@ describe('事件合并', () => {
     turn = applyEvent(turn, { event: 'text', data: { text: '岗位' } })
     expect(turn.text).toBe('有两个岗位')
   })
+
+  it('text_reset 会清空此前收到的草稿文字', () => {
+    let turn = emptyTurn()
+    turn = applyEvent(turn, { event: 'text', data: { text: '被放弃的草稿' } })
+    turn = applyEvent(turn, { event: 'text_reset', data: {} })
+    expect(turn.text).toBe('')
+    turn = applyEvent(turn, { event: 'text', data: { text: '最终回复' } })
+    expect(turn.text).toBe('最终回复')
+  })
 })
 
 describe('网络重试', () => {

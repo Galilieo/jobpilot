@@ -48,6 +48,8 @@ export function applyEvent(turn: LiveTurn, item: AgentStreamEvent): LiveTurn {
   switch (item.event) {
     case 'text':
       return { ...turn, text: turn.text + item.data.text }
+    case 'text_reset':
+      return { ...turn, text: '' }
     case 'tool_start':
       // 调工具前的那段文字不会作为回复保存，跟详情保持一致，开始调工具就清掉。
       return {

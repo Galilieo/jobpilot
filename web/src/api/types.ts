@@ -117,6 +117,7 @@ export interface AgentActionResult {
 
 export type AgentStreamEvent =
   | { event: 'text'; data: { text: string } }
+  | { event: 'text_reset'; data: Record<string, unknown> }
   | { event: 'tool_start'; data: { tool: string; tool_call_id: string } }
   | { event: 'tool_end'; data: Extract<AgentToolStep, { tool: string }> }
   | { event: 'confirm'; data: AgentActionCard }

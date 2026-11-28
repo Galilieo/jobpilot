@@ -125,6 +125,8 @@ def _answer_without_tools(state: AgentState) -> AgentState:
     return {
         "messages": [*state["messages"], *skipped],
         "calls": [],
+        "switch_job_id": None,
+        "clarification": None,
         "tool_limit_reached": True,
         "next_tool": "call_model",
     }
@@ -212,7 +214,9 @@ async def _send_main(
     state: AgentState,
     messages: list[ChatCompletionMessageParam],
     window: AgentWindow,
-) -> ChatCompletion:
+    *,
+    tool_choice: str | None = None,
+) -> tuple[ChatCompletion, bool]:
     request = _request_for(state, messages, window)
     if request is None:
         raise CurrentInputOverflow("本轮输入超出模型窗口，请拆分消息或附件再发送。")
@@ -237,6 +241,7 @@ async def _send_main(
             budget=AgentModelBudget(agent.run_id),
             validate=_validate_completion,
             tools=TOOL_DEFINITIONS,
+            tool_choice=tool_choice,
             on_text=emit,
             max_output_tokens=outbound.output_tokens,
         )
@@ -259,7 +264,7 @@ async def _send_main(
         completion = await send(retry)
     usage = completion.usage
     window.record(request, usage.prompt_tokens if usage is not None else None)
-    return completion
+    return completion, emitted
 
 
 async def _call_model(
@@ -269,13 +274,28 @@ async def _call_model(
         system = await agent_system_message(
             agent, session, summary=state.get("work_summary")
         )
+    limit_reached = bool(state.get("tool_limit_reached"))
+    if limit_reached:
+        system = {
+            **system,
+            "content": (
+                f"{system['content']}\n\n本轮工具调用次数已用完，禁止再调用工具；"
+                "请直接根据已获取的结果回答用户，未查全的部分如实说明。"
+            ),
+        }
     history = state["messages"]
     # 老检查点和后续工具轮次会带上一份系统消息，主调用前替换为最新状态。
     if history and history[0]["role"] == "system":
         history = history[1:]
     messages = [system, *history]
     try:
-        completion = await _send_main(agent, state, messages, window)
+        completion, emitted = await _send_main(
+            agent,
+            state,
+            messages,
+            window,
+            tool_choice="none" if limit_reached else None,
+        )
     except BudgetExhaustedError:
         window.tokens.clear()
         return {"seconds_left": agent.seconds_left, **_exhausted()}
@@ -283,6 +303,8 @@ async def _call_model(
         window.tokens.clear()
         raise
     output, calls = _model_message(completion, len(messages))
+    if calls and emitted:
+        agent.emit("text_reset", {})
     return {
         "seconds_left": agent.seconds_left,
         "messages": [*messages, output],
@@ -543,7 +565,7 @@ def _next_call(state: AgentState) -> AgentState:
     else:
         return _select_tool(state)
     if state["tools_left"] < 1:
-        return _exhausted()
+        return _answer_without_tools(state)
     output, call = _question_call(name, len(state["messages"]), question)
     return {
         "messages": [*state["messages"], output],
