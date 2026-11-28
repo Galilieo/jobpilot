@@ -1,6 +1,7 @@
 """按需查找本人其他对话的消息，保留原文和跳转所需的出处。"""
 
 from typing import Annotated
+from uuid import UUID
 
 from pydantic import Field, StringConstraints
 
@@ -41,7 +42,11 @@ class SearchConversationArgs(ToolArgs):
 
 
 def snippet_for_span(
-    source_text: str, span_start: int | None, span_end: int | None
+    source_text: str,
+    span_start: int | None,
+    span_end: int | None,
+    *,
+    spans: list[tuple[int, int]] | None = None,
 ) -> str:
     """按字符范围截取摘要，避开被截断的联系方式后再脱敏。"""
     if not source_text:
@@ -51,17 +56,19 @@ def snippet_for_span(
     raw_end = length if span_end is None else span_end
     start = max(0, min(raw_start, length))
     end = max(start, min(start + _SNIPPET_CHARS, raw_end, length))
-    spans = pii_spans(source_text)
-    if partial := pii_at_boundary(spans, start):
+    resolved_spans = pii_spans(source_text) if spans is None else spans
+    if partial := pii_at_boundary(resolved_spans, start):
         start = partial[1]
-    if partial := pii_at_boundary(spans, end):
+    if partial := pii_at_boundary(resolved_spans, end):
         end = partial[0]
     if end <= start:
         return ""
     return redact_pii(source_text[start:end])
 
 
-def _hit_payload(result: SearchHit) -> Payload:
+def _hit_payload(
+    result: SearchHit, spans: list[tuple[int, int]] | None = None
+) -> Payload:
     hit = result.chunk
     return {
         "conversation_id": str(hit.conversation_id),
@@ -69,7 +76,9 @@ def _hit_payload(result: SearchHit) -> Payload:
         "seq": hit.seq,
         "role": hit.role,
         "date": hit.date.isoformat(),
-        "snippet": snippet_for_span(hit.source_text, hit.span_start, hit.span_end),
+        "snippet": snippet_for_span(
+            hit.source_text, hit.span_start, hit.span_end, spans=spans
+        ),
         "source": result.source,
         "_span_start": hit.span_start,
         "_span_end": hit.span_end,
@@ -116,9 +125,16 @@ async def search_conversations(
                 else []
             )
             hits = _merge_hits(vectors, pending, args.limit)
+    spans_by_message: dict[UUID, list[tuple[int, int]]] = {}
+    payload_hits: list[Payload] = []
+    for hit in hits:
+        message_id = hit.chunk.message_id
+        if message_id not in spans_by_message:
+            spans_by_message[message_id] = pii_spans(hit.chunk.source_text)
+        payload_hits.append(_hit_payload(hit, spans_by_message[message_id]))
     return {
         "query": args.query,
-        "hits": [_hit_payload(hit) for hit in hits],
+        "hits": payload_hits,
         "total": len(hits),
         "degraded": query_vector is None,
         "index_pending": index_pending,

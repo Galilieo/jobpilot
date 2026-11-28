@@ -8,6 +8,7 @@ from typing import Self
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from jobpilot.config import settings
 from jobpilot.db.conversations import find_conversation
@@ -220,18 +221,78 @@ def history_page_limits() -> tuple[int, int]:
     return budget, min(MAX_HISTORY_PART_BYTES, budget // 3)
 
 
+async def _resolve_conversation(
+    context: ToolContext, session: AsyncSession, requested_id: UUID | None
+) -> UUID:
+    agent = context.agent
+    conversation_id = requested_id or agent.conversation_id
+    if requested_id is not None and not await find_conversation(
+        agent.user_id, session, conversation_id
+    ):
+        raise ToolError("对话不存在", 404)
+    return conversation_id
+
+
+def _part_start_offset(
+    seq: int,
+    index: int,
+    part: HistoryPart,
+    cursor: HistoryCursor,
+    needle: str | None,
+    limit: int,
+) -> tuple[int, list[tuple[int, int]]] | None:
+    if seq == cursor.seq and index < cursor.part:
+        return None
+    offset = cursor.offset if (seq, index) == (cursor.seq, cursor.part) else 0
+    if needle:
+        found = _search_offset(part, needle)
+        if found < 0:
+            return None
+        offset = max(offset, found - limit // 12)
+    spans = pii_spans(part.text)
+    if span := pii_at_boundary(spans, offset):
+        offset = span[0]
+    return offset, spans
+
+
+def _page_or_append(
+    rows: list[Payload],
+    seq: int,
+    part: HistoryPart,
+    index: int,
+    offset: int,
+    spans: list[tuple[int, int]],
+    limit: int,
+    budget: int,
+) -> Payload | None:
+    current = HistoryCursor(seq=seq, part=index, offset=offset)
+    row, end = _part_payload(seq, part, offset, limit, spans)
+    following = (
+        HistoryCursor(seq=seq, part=index, offset=end)
+        if end < len(part.text)
+        else HistoryCursor(seq=seq, part=index + 1)
+    )
+    if (
+        len(rows) == MAX_HISTORY_PARTS
+        or len(serialize(_page([*rows, row], following)).encode()) > budget
+    ):
+        return _page(rows, current)
+    rows.append(row)
+    if end < len(part.text):
+        return _page(rows, following)
+    return None
+
+
 async def read_history(context: ToolContext, args: HistoryArgs) -> Payload:
     agent = context.agent
-    conversation_id = args.conversation_id or agent.conversation_id
     cursor = args.cursor or HistoryCursor(seq=args.start_seq or 1, part=0)
     rows: list[Payload] = []
     budget, limit = history_page_limits()
     needle = args.query.casefold() if args.query else None
     async with agent.sessions() as session:
-        if args.conversation_id is not None and not await find_conversation(
-            agent.user_id, session, conversation_id
-        ):
-            raise ToolError("对话不存在", 404)
+        conversation_id = await _resolve_conversation(
+            context, session, args.conversation_id
+        )
         messages = history_rows(
             agent.user_id,
             session,
@@ -250,33 +311,14 @@ async def read_history(context: ToolContext, args: HistoryArgs) -> Payload:
                     else None
                 )
                 for index, part in enumerate(history_parts(message, legacy_card)):
-                    if message.seq == cursor.seq and index < cursor.part:
-                        continue
-                    offset = (
-                        cursor.offset
-                        if (message.seq, index) == (cursor.seq, cursor.part)
-                        else 0
+                    sliced = _part_start_offset(
+                        message.seq, index, part, cursor, needle, limit
                     )
-                    if needle:
-                        found = _search_offset(part, needle)
-                        if found < 0:
-                            continue
-                        offset = max(offset, found - limit // 12)
-                    spans = pii_spans(part.text)
-                    if span := pii_at_boundary(spans, offset):
-                        offset = span[0]
-                    current = HistoryCursor(seq=message.seq, part=index, offset=offset)
-                    row, end = _part_payload(message.seq, part, offset, limit, spans)
-                    next_chunk = HistoryCursor(seq=message.seq, part=index, offset=end)
-                    next_part = HistoryCursor(seq=message.seq, part=index + 1)
-                    following = next_chunk if end < len(part.text) else next_part
-                    if (
-                        len(rows) == MAX_HISTORY_PARTS
-                        or len(serialize(_page([*rows, row], following)).encode())
-                        > budget
+                    if sliced is None:
+                        continue
+                    offset, spans = sliced
+                    if full_page := _page_or_append(
+                        rows, message.seq, part, index, offset, spans, limit, budget
                     ):
-                        return _page(rows, current)
-                    rows.append(row)
-                    if end < len(part.text):
-                        return _page(rows, following)
+                        return full_page
     return _page(rows, None)
