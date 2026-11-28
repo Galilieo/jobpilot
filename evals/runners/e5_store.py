@@ -146,7 +146,9 @@ def _add_criteria(
         )
 
 
-async def _tailor_run(session: AsyncSession, user_id: UUID, pair: Pair) -> AiRun:
+async def build_profile_run(session: AsyncSession, user_id: UUID, pair: Pair) -> AiRun:
+    """建合成档案（底稿、事实库、求职条件、教育、一个岗位），返回带这些标识的运行；不保存它。"""
+
     raw = pair.resume_text
     doc = ResumeDocument(
         user_id=user_id, raw_text=raw, sections_json=_sections(pair, raw)
@@ -181,7 +183,7 @@ async def seed_run(factory: Factory, pair: Pair, *, product: bool) -> tuple[UUID
     async with factory.begin() as session:
         user_id = await _new_user(session)
         run = (
-            await _tailor_run(session, user_id, pair)
+            await build_profile_run(session, user_id, pair)
             if product
             else AiRun(user_id=user_id, kind="tailor")
         )

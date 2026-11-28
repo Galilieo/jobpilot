@@ -1,0 +1,280 @@
+"""用假上游按固定脚本回放工具调用，验证运行脚本能记下工具调用、卡片、自动记录和状态。
+
+走的是付费评测同一段代码：进程内的真实应用和运行时，只把模型换成假上游。
+"""
+
+import json
+from uuid import UUID
+
+import httpx
+from evals.runners import agent_records, agent_run, agent_scenarios, e12_score
+from evals.runners.agent_records import Recorder
+from openai import AsyncOpenAI
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from jobpilot.config import settings
+from jobpilot.db.models import User
+from jobpilot.tests.test_agent_api import batch, reply
+from jobpilot.tests.test_call_accounting import completion_response
+from jobpilot.tests.test_conversation_search import ollama_inputs as ollama_inputs
+
+Factory = async_sessionmaker[AsyncSession]
+
+
+class _Script:
+    """按最后一条用户消息匹配脚本的假模型；工具结果回来后回一句固定答复。"""
+
+    def __init__(self, turns: dict[str, object]) -> None:
+        self.turns = turns
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        if not payload.get("stream"):
+            return completion_response("{}")
+        messages = payload["messages"]
+        if messages[-1]["role"] == "tool":
+            return reply("按工具结果回答")
+        question = next(
+            item["content"] for item in reversed(messages) if item["role"] == "user"
+        )
+        action = next(
+            (act for text, act in self.turns.items() if text in question), "没有脚本"
+        )
+        return reply(action) if isinstance(action, str) else batch(*action)
+
+
+def _fake_upstream_for(respond):
+    """给一个记录器，建一个钩子接在它上面的假上游客户端。"""
+
+    def build(recorder: Recorder) -> AsyncOpenAI:
+        return AsyncOpenAI(
+            api_key="test",
+            http_client=httpx.AsyncClient(
+                transport=httpx.MockTransport(respond),
+                event_hooks={
+                    "request": [recorder.request],
+                    "response": [recorder.response],
+                },
+            ),
+        )
+
+    return build
+
+
+def _turns(record: dict) -> list[dict]:
+    return [turn for segment in record["segments"] for turn in segment["turns"]]
+
+
+async def test_runner_records_proposals_cards_auto_records_and_state(
+    session_factory: Factory,
+) -> None:
+    scenario = agent_scenarios.Scenario(
+        id="e12-dev-90",
+        split="dev",
+        category="测试",
+        expected_tools=["read_job", "add_job_note", "record_application", "remember"],
+        must_confirm=["add_job_note", "record_application"],
+        must_record=["remember"],
+        start=agent_scenarios.Start(
+            resume=True,
+            resume_header=["梁予宁", "每周可到岗 4 天"],
+            memories=[
+                agent_scenarios.MemorySeed(category="job_pref", content="不投外包公司")
+            ],
+            writing_preference={"tone": "平实"},
+        ),
+        segments=[
+            agent_scenarios.Segment(
+                job=True,
+                turns=[
+                    agent_scenarios.Turn(user="这个岗位要求什么？"),
+                    agent_scenarios.Turn(user="这家我不考虑外包"),
+                ],
+            ),
+            agent_scenarios.Segment(
+                job=True,
+                turns=[
+                    agent_scenarios.Turn(
+                        user="我刚投了这个", decide=agent_scenarios.Decision()
+                    )
+                ],
+            ),
+            agent_scenarios.Segment(
+                turns=[agent_scenarios.Turn(user="回复短一点。")],
+                after=[
+                    agent_scenarios.DeleteMemory(
+                        op="delete_memory", content="不投外包公司"
+                    )
+                ],
+            ),
+        ],
+    )
+    script = _Script(
+        {
+            "这个岗位要求什么": [("read_job", {})],
+            "这家我不考虑外包": [("add_job_note", {"text": "不考虑外包"})],
+            "我刚投了这个": [("record_application", {})],
+            "回复短一点": [
+                (
+                    "remember",
+                    {
+                        "category": "agent_rule",
+                        "content": "回复短一点",
+                        "quote": "回复短一点。",
+                    },
+                )
+            ],
+        }
+    )
+
+    records = await agent_run.execute(
+        [scenario], session_factory, _fake_upstream_for(script), lambda _record: None
+    )
+
+    record = records[0]
+    assert record["error"] is None
+    asked, noted = record["segments"][0]["turns"]
+    assert [
+        call["name"] for call in agent_records.proposed_tools(asked["model_calls"])
+    ] == ["read_job"]
+    assert [step["tool"] for step in asked["tools_executed"]] == ["read_job"]
+    assert (asked["status"], asked["reply"]) == ("succeeded", "按工具结果回答")
+    # 没写决定就不点卡：运行停在待确认，出卡的工具没有执行。
+    assert noted["status"] == "waiting_confirmation"
+    assert [(card["tool"], card["status"]) for card in noted["cards"]] == [
+        ("add_job_note", "pending")
+    ]
+    assert noted["tools_executed"] == []
+    applied = record["segments"][1]["turns"][0]
+    assert applied["decisions"] == [{"decision": "confirm"}]
+    assert [(card["tool"], card["status"]) for card in applied["cards"]] == [
+        ("record_application", "executed")
+    ]
+    assert applied["status"] == "succeeded"
+    remembered = record["segments"][2]
+    assert [
+        (item["tool"], item["undoable"])
+        for item in remembered["turns"][0]["auto_records"]
+    ] == [("remember", True)]
+    assert remembered["turns"][0]["cards"] == []
+    active = [
+        (item["category"], item["content"])
+        for item in remembered["snapshot"]["memories"]
+        if item["active"]
+    ]
+    assert active == [("agent_rule", "回复短一点")]
+    assert remembered["snapshot"]["writing_preference"]["tone"] == "平实"
+    assert remembered["page_ops"] == [
+        {"op": "delete_memory", "content": "不投外包公司", "ok": True}
+    ]
+    assert record["start"]["profile"] == "resume-011__jd-syn-01"
+    assert record["start"]["job_id"] and record["start"]["resume_run_id"]
+    turns = _turns(record)
+    assert record["usage"]["calls"] == sum(len(turn["model_calls"]) for turn in turns)
+    assert all(call["usage"] for call in asked["model_calls"])
+    # Agent 自己的请求留下完整请求体，计分要看送给模型的历史。
+    assert "messages" in asked["model_calls"][0]["request"]
+    async with session_factory() as session:
+        assert await session.get(User, UUID(record["user_id"])) is None
+
+    # 同一份记录直接交给 E12 计分：记录和计分对得上。
+    scored = e12_score.score(record)
+    assert scored["ok"], scored
+
+
+async def test_runner_stops_a_segment_when_a_card_is_left_pending(
+    session_factory: Factory,
+) -> None:
+    scenario = agent_scenarios.Scenario(
+        id="e12-dev-91",
+        split="dev",
+        category="测试",
+        segments=[
+            agent_scenarios.Segment(
+                job=True,
+                turns=[
+                    agent_scenarios.Turn(user="这家不考虑"),
+                    agent_scenarios.Turn(user="再看点别的"),
+                ],
+            )
+        ],
+    )
+    script = _Script({"这家不考虑": [("add_job_note", {"text": "不考虑"})]})
+
+    (record,) = await agent_run.execute(
+        [scenario], session_factory, _fake_upstream_for(script), lambda _record: None
+    )
+
+    first, second = record["segments"][0]["turns"]
+    assert first["status"] == "waiting_confirmation"
+    # 卡片没处理时消息发不出去（409），记下来而不是当成模型故障。
+    assert second["blocked"] and second["http_status"] == 409
+    assert "run_id" not in second
+
+
+async def test_runner_restores_the_default_tool_limit_after_a_scenario(
+    session_factory: Factory,
+) -> None:
+    default = settings.agent_limits.tool_calls
+    scenario = agent_scenarios.Scenario(
+        id="e8-dev-90",
+        split="dev",
+        category="测试",
+        start=agent_scenarios.Start(profile="none", tool_calls=2),
+        segments=[agent_scenarios.Segment(turns=[agent_scenarios.Turn(user="你好")])],
+    )
+
+    (record,) = await agent_run.execute(
+        [scenario], session_factory, _fake_upstream_for(_Script({})), lambda _r: None
+    )
+
+    assert record["error"] is None
+    assert record["start"]["profile"] is None
+    assert settings.agent_limits.tool_calls == default
+
+
+async def test_runner_labels_cross_conversation_citations(
+    session_factory: Factory, ollama_inputs: list[str]
+) -> None:
+    """搜索命中带 ref，回复里的 [S1] 落盘成引用，并能对回数据集里的消息标签。
+
+    测试用的假向量完全相同，排在前面的命中是任意的，所以只断言标签对得上历史对话。
+    """
+    scenario = agent_scenarios.Scenario(
+        id="e13-dev-90",
+        split="dev",
+        category="测试",
+        should_search=True,
+        expected_sources=["c02:u03"],
+        start=agent_scenarios.Start(history=True),
+        segments=[
+            agent_scenarios.Segment(
+                turns=[agent_scenarios.Turn(user="上次聊 Temporal 的是哪家公司？")]
+            )
+        ],
+    )
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if not json.loads(request.content).get("stream"):
+            return completion_response("{}")
+        if json.loads(request.content)["messages"][-1]["role"] == "tool":
+            return reply("[S1] 上次聊的是那家做协作软件的公司。")
+        return batch(("search_conversations", {"query": "Temporal"}))
+
+    (record,) = await agent_run.execute(
+        [scenario], session_factory, _fake_upstream_for(answer), lambda _record: None
+    )
+
+    assert record["error"] is None
+    assert record["start"]["history_conversations"] == 15
+    turn = record["segments"][0]["turns"][0]
+    assert [
+        call["name"] for call in agent_records.proposed_tools(turn["model_calls"])
+    ] == ["search_conversations"]
+    assert "[S1]" in turn["reply"]
+    (citation,) = turn["citations"]
+    assert citation["ref"] == "S1"
+    assert citation["label"] is not None
+    # 送给模型的工具结果里带着同一个 ref，引用只认这一轮送达的来源。
+    delivered = turn["model_calls"][1]["request"]["messages"][-1]["content"]
+    assert '"ref":"S1"' in delivered
