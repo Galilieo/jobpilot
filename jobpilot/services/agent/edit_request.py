@@ -13,6 +13,8 @@ _ASSIGNMENT = re.compile(r"(?:改成|改为|替换成|替换为)[：:]?\s*")
 _REPLACE_TARGET = re.compile(r"这条|该条|整条|这一条|唯一一条")
 _NEGATIVE_EDIT = re.compile(r"不要|不用|别|不想|无需|不必")
 _POLISH_REQUEST = re.compile(r"润色|写得|改得|更偏|改写|突出|简化|精简|优化")
+# 替换正文后面允许出现的收尾字符：空白、引号和句末标点。
+_TRAILING = ' \t\r\n」』"”。！!'
 _CHINESE_DIGITS = {char: digit for digit, char in enumerate("零一二三四五六七八九")}
 
 
@@ -52,6 +54,31 @@ def _target_is_unique(content: ResumeContent, body: str, bullet_id: UUID) -> boo
     )
 
 
+def replacement_args(message: Message | None, args: EditResumeArgs) -> EditResumeArgs:
+    """替换模式下，把「第一条改成：X」这样的整句引用收窄成替换正文 X。
+
+    模型常把整句话当引用。只认定位词（第 N 条、这条）之后的第一处「改成」，它后面的都算
+    替换正文，去掉句末标点；正文里再有赋值词，由 authorized_edit 按原规则拒绝。
+    引用里没有这样的赋值词时原样返回。
+    """
+    if args.mode != "replace":
+        return args
+    mark = next(
+        (
+            mark
+            for mark in _ASSIGNMENT.finditer(args.quote)
+            if _ORDINAL.search(args.quote[: mark.start()])
+            or _REPLACE_TARGET.search(args.quote[: mark.start()])
+        ),
+        None,
+    )
+    if mark is None:
+        return args
+    # 整句引用会带上句末的句号；条目正文不带句末标点。
+    body = args.quote[mark.end() :].rstrip(_TRAILING)
+    return args.model_copy(update={"quote": body})
+
+
 def authorized_edit(
     message: Message | None, resume: ResumeContent, args: EditResumeArgs
 ) -> bool:
@@ -72,7 +99,7 @@ def authorized_edit(
         and bool(_ORDINAL.search(before) or _REPLACE_TARGET.search(before))
         and not _NEGATIVE_EDIT.search(before)
         and not before[assignments[0].end() :].lstrip('「『"“')
-        and after.strip(' \t\r\n」』"”。！!') == ""
+        and after.strip(_TRAILING) == ""
         and _target_is_unique(resume, before, args.bullet_id)
         and not _ASSIGNMENT.search(args.quote)
         and not _ORDINAL.search(args.quote)

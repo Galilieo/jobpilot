@@ -13,7 +13,10 @@ from jobpilot.db.models import ActionStatus, AgentAction, AiRun, Conversation
 from jobpilot.services import drafts
 from jobpilot.services.agent.application_actions import undo_application
 from jobpilot.services.agent.arguments import EditResumeArgs, SetJobArgs, ShortText
-from jobpilot.services.agent.edit_request import authorized_edit
+from jobpilot.services.agent.edit_request import (
+    authorized_edit,
+    replacement_args,
+)
 from jobpilot.services.agent.job_note_actions import apply_job_note, undo_job_note
 from jobpilot.services.agent.memory_actions import apply_memory_card, undo_memory
 from jobpilot.services.agent.resume_header_actions import PreparedHeader, apply_header
@@ -150,6 +153,7 @@ async def prepare_resume(context: ToolContext, args: EditResumeArgs) -> Payload:
         bullet = _bullet(draft, args.bullet_id)
         previous_text = bullet.text
         message = await agent_input(agent.user_id, session, agent.run_id)
+        args = replacement_args(message, args)
         if context.message_used_as_jd or not authorized_edit(message, draft, args):
             return {
                 "error": "本轮修改的条目或文字不明确",

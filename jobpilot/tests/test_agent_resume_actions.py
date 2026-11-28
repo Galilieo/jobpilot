@@ -498,3 +498,50 @@ async def test_ambiguous_replacement_asks_for_the_full_bullet(
             f"{path}/messages", json=message_body("别写「主导」，改成「参与」")
         )
     assert card_of(response)["tool"] == "ask_user"
+
+
+async def test_replace_accepts_the_whole_sentence_as_the_quote(
+    async_client: httpx.AsyncClient, session_factory: Factory
+) -> None:
+    """模型常把「第一条改成：X」整句当引用；应按 X 处理并出确认卡，而不是退回澄清。
+
+    来源：任务 AB 开发集 e12-dev-16。
+    """
+    resume = await _resume(
+        async_client,
+        session_factory,
+        "whole-sentence@example.invalid",
+        with_citation=True,
+    )
+    path = await conversation(async_client)
+    sentence = "第一条改成：负责仓库出库对账工具的导入模块，兼容两种表头。"
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        payload = loads(request.content)
+        if not payload.get("stream"):
+            return completion_response(
+                dumps({"verdict": "supported", "unsupported_spans": []})
+            )
+        if payload["messages"][-1]["role"] == "tool":
+            return reply()
+        return batch(
+            ("read_resume", {"run_id": str(resume.run_id)}),
+            (
+                "edit_resume_item",
+                {
+                    "run_id": str(resume.run_id),
+                    "bullet_id": resume.bullet_id,
+                    "mode": "replace",
+                    "quote": sentence,
+                },
+            ),
+        )
+
+    async with fake_upstream(respond) as fake:
+        app.dependency_overrides[get_model_client] = lambda: fake
+        card = card_of(
+            await async_client.post(f"{path}/messages", json=message_body(sentence))
+        )
+
+    assert card["tool"] == "edit_resume_item"
+    assert card["args"]["text"] == "负责仓库出库对账工具的导入模块，兼容两种表头"
