@@ -27,6 +27,10 @@ from jobpilot.services.prompts import load_prompt
 # ---------- 模型输出：字段不全或多出字段都校验失败，触发网关的 JSON 修复 ----------
 
 
+# 岗位备注的字数上限，接口和 Agent 追加备注共用。
+JOB_NOTE_MAX_CHARS = 2000
+
+
 class _ModelOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

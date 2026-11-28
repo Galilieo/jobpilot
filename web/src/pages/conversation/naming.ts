@@ -45,6 +45,7 @@ const DONE_PHRASE: Record<string, string> = {
   edit_resume_item: '改了简历条目',
   ask_user: '向你提了问题',
   record_application: '记了投递',
+  add_job_note: '记了岗位备注',
   remember: '记下了偏好',
   forget: '删掉了偏好',
   search_conversations: '搜索了其他对话',

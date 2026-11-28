@@ -186,6 +186,7 @@ export const AGENT_TOOL: Record<string, string> = {
   edit_resume_item: '修改简历条目',
   ask_user: '向你提问',
   record_application: '记录投递',
+  add_job_note: '记到岗位备注',
   remember: '记住偏好',
   set_writing_preference: '设置写作偏好',
   forget: '忘掉偏好',

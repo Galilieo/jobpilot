@@ -1,7 +1,7 @@
 {
   "agent": {
-    "sha256": "fcbae60403207a3a8cd100ab3f9386b68cd58173f96bd4751ab24756f1adb4e7",
-    "version": 10
+    "sha256": "beb6049befd716ddd30f5e796c58a930bca82f0ac0cf64888fd0ac2eaa3801f3",
+    "version": 11
   },
   "compact_conversation": {
     "sha256": "41f33fb9fa35caa6011c83fdb2594f331d3d81f1459814eafc4ffafe5a057a96",

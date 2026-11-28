@@ -551,3 +551,23 @@ async def test_memory_overflow_caps_entries_and_uses_safe_tool_serialization(
     assert payload["status"] == 409
     if "entries" in payload:
         assert len(payload["entries"]) <= 50
+
+
+async def test_quote_about_a_single_job_needs_card_with_scope_warning(
+    async_client: httpx.AsyncClient,
+):
+    # 「这家」只说当前岗位，短而干净的正文也不能直接记成长期偏好。
+    await sign_in(async_client)
+    path = await conversation(async_client)
+    quote = "这家我不考虑外包。"
+
+    def respond(request: httpx.Request):
+        messages = loads(request.content)["messages"]
+        return reply() if messages[-1]["role"] == "tool" else batch(remember(quote))
+
+    async with fake_upstream(respond) as fake:
+        app.dependency_overrides[get_model_client] = lambda: fake
+        card = card_of(await send(async_client, path, quote))
+    assert card["tool"] == "remember"
+    assert card["args"]["scope_warning"]
+    assert await entries(async_client) == []

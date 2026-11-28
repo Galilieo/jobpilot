@@ -14,6 +14,7 @@ from jobpilot.services import drafts
 from jobpilot.services.agent.application_actions import undo_application
 from jobpilot.services.agent.arguments import EditResumeArgs, SetJobArgs, ShortText
 from jobpilot.services.agent.edit_request import authorized_edit
+from jobpilot.services.agent.job_note_actions import apply_job_note, undo_job_note
 from jobpilot.services.agent.memory_actions import apply_memory_card, undo_memory
 from jobpilot.services.agent.types import Payload, ToolContext, ToolError
 from jobpilot.services.grounding import GroundingFact, organizations_of
@@ -265,6 +266,10 @@ async def _apply_memory(session: AsyncSession, action: AgentAction) -> AppliedAc
     return AppliedAction(result, undo)
 
 
+async def _apply_job_note(session: AsyncSession, action: AgentAction) -> AppliedAction:
+    return AppliedAction(*await apply_job_note(session, action))
+
+
 async def apply_write(session: AsyncSession, action: AgentAction) -> Payload:
     """锁由调用方持有，重复运行时直接读取已提交结果。"""
     if action.result_json is not None:
@@ -272,6 +277,7 @@ async def apply_write(session: AsyncSession, action: AgentAction) -> Payload:
     apply = {
         "set_current_job": _apply_job,
         "edit_resume_item": _apply_resume,
+        "add_job_note": _apply_job_note,
         "remember": _apply_memory,
         "forget": _apply_memory,
         "set_writing_preference": _apply_memory,
@@ -344,6 +350,7 @@ async def undo_write(session: AsyncSession, action: AgentAction) -> Payload:
         "edit_resume_item": _undo_resume,
         "remember": undo_memory,
         "record_application": undo_application,
+        "add_job_note": undo_job_note,
         "forget": undo_memory,
         "set_writing_preference": undo_memory,
     }[action.tool]

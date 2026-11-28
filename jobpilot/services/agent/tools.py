@@ -29,6 +29,7 @@ from jobpilot.services.agent.conversation_search import (
     search_conversations,
 )
 from jobpilot.services.agent.history import HistoryArgs, read_history
+from jobpilot.services.agent.job_note_actions import AddJobNoteArgs, prepare_job_note
 from jobpilot.services.agent.memory_actions import (
     ForgetArgs,
     RememberArgs,
@@ -192,14 +193,25 @@ TOOLS = {
             prepare_application,
         ),
         _register(
+            "add_job_note",
+            ToolCategory.WRITE,
+            "把只针对某个岗位或公司的表态（如「这家不考虑」「面试约在周三」）"
+            "追加到该岗位备注；job_id 省略时写当前岗位；须用户确认",
+            AddJobNoteArgs,
+            prepare_job_note,
+        ),
+        _register(
             "remember",
             ToolCategory.RECORD,
             "记录本轮正文表达的长期偏好或对 Agent 的要求。"
             "quote 须逐字引用本轮正文的完整句子（逗号不算句界）；"
             "改口用 replaces 引用记忆 ID。"
-            "仅在正文较短且未带附件、未读取外部内容时自动记录，"
+            "仅在正文较短、未带附件、未用作 JD、未读取外部内容"
+            "且原话不指向某个岗位或公司时自动记录，"
             "否则由服务端自动转为确认卡，无需自行判断。"
             "经历、求职条件、JD、进度和一次性要求不记；"
+            "只针对单个岗位或公司的表态改用 add_job_note；"
+            "content 的范围不能比原话大；"
             "敏感信息仅在用户明确要求时记录。",
             RememberArgs,
             record_memory,

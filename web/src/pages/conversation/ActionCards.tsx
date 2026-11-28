@@ -221,12 +221,35 @@ function confirmationView(card: AgentActionCard, title: JobTitle) {
       reject: '不记录',
     }
   }
+  if (card.tool === 'add_job_note') {
+    const jobId = typeof args.job_id === 'string' ? args.job_id : null
+    const jobTitle = typeof args.title === 'string' ? args.title : jobId && title(jobId)
+    const company = typeof args.company === 'string' ? args.company : ''
+    return {
+      kind: '记到岗位备注',
+      body: (
+        <div className="action-card-content">
+          <Typography.Text type="secondary">
+            {[company, jobTitle || '未命名岗位'].filter(Boolean).join(' · ')}
+          </Typography.Text>
+          <p>{String(args.text ?? '')}</p>
+        </div>
+      ),
+      confirm: '确认记下',
+      reject: '不记',
+    }
+  }
   if (
     card.tool === 'remember' ||
     card.tool === 'forget' ||
     card.tool === 'set_writing_preference'
   ) {
     const quote = typeof args.quote === 'string' ? args.quote : null
+    // 服务端判断原话只说了某个岗位时给出提示，防止把一时的表态记成长期偏好。
+    const scopeWarning =
+      typeof args.scope_warning === 'string' ? (
+        <Typography.Text type="warning">{args.scope_warning}</Typography.Text>
+      ) : null
     if (quote === null) {
       return {
         kind: '旧版记忆确认',
@@ -268,6 +291,7 @@ function confirmationView(card: AgentActionCard, title: JobTitle) {
               {label}设为「{value}」
             </p>
             <Typography.Text type="secondary">你说的「{quote}」</Typography.Text>
+            {scopeWarning}
           </div>
         ),
         confirm: '确认设置',
@@ -287,6 +311,7 @@ function confirmationView(card: AgentActionCard, title: JobTitle) {
           )}
           <p>{String(args.content ?? '')}</p>
           <Typography.Text type="secondary">你说的「{quote}」</Typography.Text>
+          {scopeWarning}
         </div>
       ),
       confirm: '确认记住',
@@ -452,6 +477,7 @@ const UNDOABLE_TOOLS = new Set([
   'set_current_job',
   'edit_resume_item',
   'record_application',
+  'add_job_note',
   'remember',
   'forget',
   'set_writing_preference',
@@ -483,6 +509,15 @@ function executedText(tool: string, result: Record<string, unknown>, title: JobT
       <>
         已记录投递，<Link to={appHref}>在投递页查看</Link>
       </>
+    )
+  }
+  if (tool === 'add_job_note') {
+    return jobId ? (
+      <>
+        已记到岗位备注，<Link to={`/jobs/${jobId}`}>查看岗位</Link>
+      </>
+    ) : (
+      '已记到岗位备注'
     )
   }
   if (tool === 'remember' || tool === 'forget') {

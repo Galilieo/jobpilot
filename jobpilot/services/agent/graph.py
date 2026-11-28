@@ -83,6 +83,7 @@ from jobpilot.services.llm_gateway import (
     request_completion,
 )
 from jobpilot.services.matching import MatchValidationError
+from jobpilot.services.memory_scope import targets_single_job
 from jobpilot.services.prompts import load_prompt
 from jobpilot.services.request_window import InputTokenHistory, estimate_request_tokens
 from jobpilot.services.resume_versions import ResumeNotFoundError
@@ -339,16 +340,25 @@ def _reads_external_context(agent: AgentDeps, call: ToolCall) -> bool:
     )
 
 
-def _needs_memory_confirmation(state: AgentState, name: str) -> bool:
-    if name not in RECORD_TOOLS:
+def _needs_memory_confirmation(state: AgentState, call: ToolCall) -> bool:
+    if call["name"] not in RECORD_TOOLS:
         return False
-    if name == "forget":
+    if call["name"] == "forget":
         return True
     return (
         not state.get("input_clean", False)
         or state.get("external_context_read", False)
         or state.get("message_used_as_jd", False)
+        or _quote_targets_single_job(call)
     )
+
+
+def _quote_targets_single_job(call: ToolCall) -> bool:
+    try:
+        quote = loads(call["arguments"]).get("quote")
+    except (ValueError, AttributeError):
+        return False
+    return isinstance(quote, str) and targets_single_job(quote)
 
 
 def _select_tool(state: AgentState) -> AgentState:
@@ -359,7 +369,7 @@ def _select_tool(state: AgentState) -> AgentState:
     tool = TOOLS.get(state["calls"][0]["name"])
     if tool is not None and (
         tool.category in (ToolCategory.WRITE, ToolCategory.ASK)
-        or _needs_memory_confirmation(state, tool.name)
+        or _needs_memory_confirmation(state, state["calls"][0])
     ):
         return {"next_tool": "propose_action"}
     return {"next_tool": "execute_tool"}

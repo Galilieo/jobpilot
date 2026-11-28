@@ -45,6 +45,7 @@ from jobpilot.services.job_facets import (
     matches_normalized_job_query,
 )
 from jobpilot.services.jobs import (
+    JOB_NOTE_MAX_CHARS,
     BasicFields,
     ParsedJob,
     Requirement,
@@ -100,7 +101,7 @@ class JobChangesIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     archived: bool | None = None
-    note: str | None = Field(default=None, max_length=2000)
+    note: str | None = Field(default=None, max_length=JOB_NOTE_MAX_CHARS)
     basic_fields: BasicFields | None = None
     requirements: list[RequirementIn] | None = Field(default=None, max_length=80)
     keywords: list[str] | None = Field(default=None, max_length=60)

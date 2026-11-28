@@ -244,6 +244,16 @@ async def test_manual_compaction_reports_no_work_and_conflicts_with_active_turn(
     assert conflict.status_code == 409
 
 
+def _fixed_request_bytes() -> int:
+    # 测试窗口按提示词和工具定义的固定开销往上加，加工具或改提示词时不用再调。
+    from jobpilot.services.agent.tools import TOOL_DEFINITIONS
+    from jobpilot.services.prompts import load_prompt
+    from jobpilot.services.request_window import estimate_request_tokens
+
+    system = {"role": "system", "content": load_prompt("agent").text}
+    return estimate_request_tokens([system], TOOL_DEFINITIONS)
+
+
 async def test_auto_compaction_runs_after_threshold_and_reduces_next_request(
     async_client: httpx.AsyncClient,
     session_factory: Factory,
@@ -255,7 +265,11 @@ async def test_auto_compaction_runs_after_threshold_and_reduces_next_request(
     await sign_in(async_client)
     path = await conversation(async_client)
     conversation_id = UUID(path.rsplit("/", 1)[-1])
-    monkeypatch.setattr(settings.agent_limits, "context_window_cap_tokens", 24_000)
+    monkeypatch.setattr(
+        settings.agent_limits,
+        "context_window_cap_tokens",
+        _fixed_request_bytes() + 10_200,
+    )
     requests = []
     compact_calls = 0
 
@@ -554,7 +568,11 @@ async def test_three_failures_wait_for_a_new_turn_before_auto_retry(
             await launcher.wait_all()
         assert attempts == 3
 
-        monkeypatch.setattr(settings.agent_limits, "context_window_cap_tokens", 24_000)
+        monkeypatch.setattr(
+            settings.agent_limits,
+            "context_window_cap_tokens",
+            _fixed_request_bytes() + 10_200,
+        )
         stopped = await schedule_compaction(
             CompactSchedule(
                 session_factory,

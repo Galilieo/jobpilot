@@ -343,3 +343,55 @@ it('shows the application details and offers undo after the confirmed write', as
     '/applications',
   )
 })
+
+it('原话只针对单个岗位时，记忆卡提示范围', () => {
+  const card: AgentActionCard = {
+    ...base,
+    kind: 'confirmation',
+    tool: 'remember',
+    args: {
+      category: 'job_pref',
+      content: '不考虑外包岗位',
+      quote: '这家我不考虑外包。',
+      scope_warning: '原话只针对单个岗位或公司，记成长期偏好会用到以后所有岗位',
+    },
+  }
+  renderWithProviders(<PendingCard card={card} title={title} decide={vi.fn()} />)
+  expect(
+    screen.getByText('原话只针对单个岗位或公司，记成长期偏好会用到以后所有岗位'),
+  ).toBeInTheDocument()
+})
+
+it('岗位备注卡显示岗位和备注内容，执行后可撤销并链到岗位', async () => {
+  const user = userEvent.setup()
+  const decide = vi.fn(async () => null)
+  const undo = vi.fn()
+  const card: AgentActionCard = {
+    ...base,
+    kind: 'confirmation',
+    tool: 'add_job_note',
+    args: { job_id: 'j1', title: '平台实习', company: '示例公司', text: '外包驻场，这家不考虑' },
+  }
+  renderWithProviders(
+    <>
+      <PendingCard card={card} title={title} decide={decide} />
+      <CardResult
+        tool={card.tool}
+        title={title}
+        outcome={{
+          state: 'decided',
+          action: { ...card, status: 'executed', result: { job_id: 'j1', text: '外包驻场' } },
+        }}
+        onUndo={undo}
+      />
+    </>,
+  )
+  expect(screen.getByText('记到岗位备注')).toBeInTheDocument()
+  expect(screen.getByText('示例公司 · 平台实习')).toBeInTheDocument()
+  expect(screen.getByText('外包驻场，这家不考虑')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: '确认记下' }))
+  expect(decide).toHaveBeenCalledWith({ decision: 'confirm' })
+  expect(screen.getByRole('link', { name: '查看岗位' })).toHaveAttribute('href', '/jobs/j1')
+  await user.click(screen.getByRole('button', { name: /撤\s?销/ }))
+  expect(undo).toHaveBeenCalled()
+})

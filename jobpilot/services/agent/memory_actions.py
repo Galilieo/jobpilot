@@ -49,6 +49,7 @@ from jobpilot.services.memories import (
     restore_memory,
     save_memory,
 )
+from jobpilot.services.memory_scope import SCOPE_WARNING, targets_single_job
 from jobpilot.services.text_clauses import contains_complete_sentence
 from jobpilot.services.writing_preferences import (
     WritingPreferences,
@@ -241,9 +242,12 @@ async def prepare_memory(
                 await agent_input(agent.user_id, session, run.run_id), args.quote
             )
             await _validate_run_limit(session, agent.user_id, run.run_id)
-            return await _prepare_card_args(session, agent.user_id, args, message)
+            card = await _prepare_card_args(session, agent.user_id, args, message)
     except MemoryError as error:
         return _memory_error_payload(error)
+    if not isinstance(args, ForgetArgs) and targets_single_job(args.quote):
+        card["scope_warning"] = SCOPE_WARNING
+    return card
 
 
 async def _prepare_card_args(
