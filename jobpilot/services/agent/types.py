@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from time import monotonic
-from typing import Annotated, Any
+from typing import Annotated, Any, NotRequired
 from uuid import UUID
 
 from openai import AsyncOpenAI
@@ -60,6 +60,8 @@ class ToolCall(TypedDict):
     name: str
     arguments: str
     key: str
+    # 应用自己发起的提问卡（岗位选择、澄清）：走卡片的流程，但不是模型输出的调用。
+    app_card: NotRequired[bool]
 
 
 class HistoryBoundary(TypedDict):

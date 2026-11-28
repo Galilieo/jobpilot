@@ -513,7 +513,8 @@ async def test_parsing_a_second_job_waits_for_binding_choice(
         payload = loads(request.content)
         if not payload.get("stream"):
             return completion_response(dumps(OUTPUT))
-        if payload["messages"][-1]["role"] == "tool":
+        # 岗位选择卡的回答是用户消息，所以按有没有工具结果来判断是不是第二次请求。
+        if any(item["role"] == "tool" for item in payload["messages"]):
             return reply()
         return batch(("parse_jd", {"source": 1}))
 

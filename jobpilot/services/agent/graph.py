@@ -498,28 +498,47 @@ async def _bind_parsed_job(agent: AgentDeps, job_id: UUID) -> bool:
         return conversation.current_job_id != job_id
 
 
-def _question_call(name: str, turn: int, question: str) -> tuple[Payload, ToolCall]:
-    tool_call_id = f"{name}-job"
-    arguments = dumps(
-        {"questions": [question]},
-        ensure_ascii=False,
-    )
-    output = {
-        "role": "assistant",
-        "tool_calls": [
-            {
-                "id": tool_call_id,
-                "type": "function",
-                "function": {"name": "ask_user", "arguments": arguments},
-            }
-        ],
-    }
-    return output, ToolCall(
-        call_id=tool_call_id,
+_JOB_CHOICE_LABELS = {
+    JobChoice.NEW: "新开对话",
+    JobChoice.SWITCH: "切换当前岗位",
+    JobChoice.KEEP: "保持原岗位",
+}
+
+
+def _question_call(name: str, turn: int, question: str) -> ToolCall:
+    """应用发起的提问卡（岗位选择、澄清）：只借用卡片的等待与执行流程。
+
+    它不是模型输出的调用，所以不往对话里补一条 assistant 工具调用来配对工具结果；
+    思考模式下带工具的请求要求 assistant 消息回传 reasoning_content，补出来的那条没有。
+    """
+    arguments = dumps({"questions": [question]}, ensure_ascii=False)
+    return ToolCall(
+        call_id=f"{name}-job",
         key=f"{name}:{turn}",
         name="ask_user",
         arguments=arguments,
+        app_card=True,
     )
+
+
+def _card_answer(card: OrdinaryQuestions | JobSelection, result: Payload) -> Payload:
+    """把用户在应用发起的提问卡上的回答，作为一条用户消息交给模型。"""
+    if "error" in result:
+        content = f"卡片操作没有完成：{result['error']}"
+    elif result.get("decision") == "rejected":
+        content = "我没有在卡片上作答，这张卡已取消。"
+    elif isinstance(card, JobSelection):
+        choice = _JOB_CHOICE_LABELS[result["decision"]]
+        content = f"关于「{card.question}」，我的选择是：{choice}"
+    else:
+        content = "\n".join(
+            ["我在卡片上回答了你的问题："]
+            + [
+                f"问：{answer['question']}\n答：{answer['answer']}"
+                for answer in result["answers"].values()
+            ]
+        )
+    return {"role": "user", "content": content}
 
 
 async def _execute_tool(agent: AgentDeps, state: AgentState) -> AgentState:
@@ -590,12 +609,8 @@ def _next_call(state: AgentState) -> AgentState:
         return _select_tool(state)
     if state["tools_left"] < 1:
         return _answer_without_tools(state)
-    output, call = _question_call(name, len(state["messages"]), question)
-    return {
-        "messages": [*state["messages"], output],
-        "calls": [call],
-        "next_tool": "propose_action",
-    }
+    call = _question_call(name, len(state["messages"]), question)
+    return {"calls": [call], "next_tool": "propose_action"}
 
 
 async def _ask_arguments(agent: AgentDeps, state: AgentState) -> Payload:
@@ -670,9 +685,11 @@ def _await_confirmation(state: AgentState) -> AgentState:
 
 
 async def _accept_answer(
-    session: AsyncSession, action: AgentAction, conversation: Conversation
+    session: AsyncSession,
+    action: AgentAction,
+    conversation: Conversation,
+    card: OrdinaryQuestions | JobSelection,
 ) -> Payload:
-    card = load_question_card(action.args_json)
     if isinstance(card, OrdinaryQuestions):
         return question_results(card, action.decision_json)
     choice = action.decision_json.get("job_choice")
@@ -725,13 +742,14 @@ async def _apply(agent: AgentDeps, state: AgentState) -> AgentState:
         )
         if action is None or action.status == ActionStatus.PENDING:
             raise ToolError("确认卡尚未决定", 409)
+        card = load_question_card(action.args_json) if ask else None
         if action.result_json is not None:
             result = action.result_json
         elif action.status == ActionStatus.REJECTED:
             result = action.result_json = {"decision": "rejected"}
         elif ask:
             result = action.result_json = await _accept_answer(
-                session, action, conversation
+                session, action, conversation, card
             )
             action.status = (
                 ActionStatus.FAILED if "error" in result else ActionStatus.EXECUTED
@@ -742,7 +760,12 @@ async def _apply(agent: AgentDeps, state: AgentState) -> AgentState:
     for item in calls:
         item_result = _question_tool_result(item, result) if ask else result
         await _record(agent, item, item_result)
-        replies.append(_tool_message(item, item_result))
+        # 应用发起的提问卡没有配对的工具调用，用户的回答改用用户消息交给模型。
+        replies.append(
+            _card_answer(card, item_result)
+            if item.get("app_card")
+            else _tool_message(item, item_result)
+        )
     return {
         "messages": [*state["messages"], *replies],
         "calls": state["calls"][len(calls) :],
