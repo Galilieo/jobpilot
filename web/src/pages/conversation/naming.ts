@@ -43,6 +43,7 @@ const DONE_PHRASE: Record<string, string> = {
   tailor_resume: '生成了定制简历',
   set_current_job: '切换了当前岗位',
   edit_resume_item: '改了简历条目',
+  edit_resume_header: '改了简历页头',
   ask_user: '向你提了问题',
   record_application: '记了投递',
   add_job_note: '记了岗位备注',

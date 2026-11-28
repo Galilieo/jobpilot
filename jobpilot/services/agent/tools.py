@@ -36,6 +36,7 @@ from jobpilot.services.agent.memory_actions import (
     SetWritingPreferenceArgs,
     record_memory,
 )
+from jobpilot.services.agent.resume_header_actions import EditHeaderArgs, prepare_header
 from jobpilot.services.agent.types import (
     Payload,
     ToolArgs,
@@ -184,6 +185,15 @@ TOOLS = {
             "引用本轮替换正文或润色要求，提议修改一条定制简历条目，须用户确认",
             EditResumeArgs,
             actions.prepare_resume,
+        ),
+        _register(
+            "edit_resume_header",
+            ToolCategory.WRITE,
+            "按本轮用户原话改定制简历页头的一行（姓名、联系方式、到岗时间等），"
+            "只改这一份简历、存为新版本；line 是 read_resume 里 content.header 的下标；"
+            "须用户确认",
+            EditHeaderArgs,
+            prepare_header,
         ),
         _register(
             "record_application",

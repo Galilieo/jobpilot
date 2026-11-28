@@ -184,6 +184,7 @@ export const AGENT_TOOL: Record<string, string> = {
   tailor_resume: '生成定制简历',
   set_current_job: '设置当前岗位',
   edit_resume_item: '修改简历条目',
+  edit_resume_header: '修改简历页头',
   ask_user: '向你提问',
   record_application: '记录投递',
   add_job_note: '记到岗位备注',

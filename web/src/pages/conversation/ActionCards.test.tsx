@@ -395,3 +395,40 @@ it('岗位备注卡显示岗位和备注内容，执行后可撤销并链到岗�
   await user.click(screen.getByRole('button', { name: /撤\s?销/ }))
   expect(undo).toHaveBeenCalled()
 })
+
+it('简历页头修改卡显示改前改后，执行后可撤销', async () => {
+  const user = userEvent.setup()
+  const decide = vi.fn(async () => null)
+  const undo = vi.fn()
+  const card: AgentActionCard = {
+    ...base,
+    kind: 'confirmation',
+    tool: 'edit_resume_header',
+    args: {
+      run_id: 'r1',
+      line: 1,
+      previous_text: '每周可到岗 4 天',
+      text: '每周可到岗 5 天',
+      base_version_id: 'v1',
+    },
+  }
+  renderWithProviders(
+    <>
+      <PendingCard card={card} title={title} decide={decide} />
+      <CardResult
+        tool={card.tool}
+        title={title}
+        outcome={{ state: 'decided', action: { ...card, status: 'executed', result: {} } }}
+        onUndo={undo}
+      />
+    </>,
+  )
+  expect(screen.getByText('修改简历页头')).toBeInTheDocument()
+  expect(screen.getByText('每周可到岗 4 天')).toBeInTheDocument()
+  expect(screen.getByText('每周可到岗 5 天')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: '确认修改' }))
+  expect(decide).toHaveBeenCalledWith({ decision: 'confirm' })
+  expect(screen.getByText('已修改简历页头，存为新版本')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: /撤\s?销/ }))
+  expect(undo).toHaveBeenCalled()
+})

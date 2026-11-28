@@ -221,6 +221,25 @@ function confirmationView(card: AgentActionCard, title: JobTitle) {
       reject: '不记录',
     }
   }
+  if (card.tool === 'edit_resume_header') {
+    return {
+      kind: '修改简历页头',
+      body: (
+        <div className="before-after">
+          <div>
+            <small>现在</small>
+            <del>{String(args.previous_text ?? '')}</del>
+          </div>
+          <div className="is-after">
+            <small>改成</small>
+            <p>{String(args.text ?? '')}</p>
+          </div>
+        </div>
+      ),
+      confirm: '确认修改',
+      reject: '不改了',
+    }
+  }
   if (card.tool === 'add_job_note') {
     const jobId = typeof args.job_id === 'string' ? args.job_id : null
     const jobTitle = typeof args.title === 'string' ? args.title : jobId && title(jobId)
@@ -476,6 +495,7 @@ export function PendingCard(props: {
 const UNDOABLE_TOOLS = new Set([
   'set_current_job',
   'edit_resume_item',
+  'edit_resume_header',
   'record_application',
   'add_job_note',
   'remember',
@@ -495,6 +515,7 @@ function executedText(tool: string, result: Record<string, unknown>, title: JobT
   if (tool === 'set_current_job')
     return jobId ? `已把当前岗位设为「${title(jobId)}」` : '已解除当前岗位'
   if (tool === 'edit_resume_item') return '已修改这条简历条目'
+  if (tool === 'edit_resume_header') return '已修改简历页头，存为新版本'
   if (tool === 'record_application') {
     const applicationId = typeof result.application_id === 'string' ? result.application_id : null
     const appHref = applicationId

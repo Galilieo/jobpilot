@@ -16,6 +16,7 @@ from jobpilot.services.agent.arguments import EditResumeArgs, SetJobArgs, ShortT
 from jobpilot.services.agent.edit_request import authorized_edit
 from jobpilot.services.agent.job_note_actions import apply_job_note, undo_job_note
 from jobpilot.services.agent.memory_actions import apply_memory_card, undo_memory
+from jobpilot.services.agent.resume_header_actions import PreparedHeader, apply_header
 from jobpilot.services.agent.types import Payload, ToolContext, ToolError
 from jobpilot.services.grounding import GroundingFact, organizations_of
 from jobpilot.services.jobs import effective_parsed_job
@@ -47,6 +48,13 @@ class PreparedResume(BaseModel):
     base_version_id: UUID
     previous_text: str
     check: BulletCheck
+
+
+# 卡片固定了底稿版本的简历写入：确认前核对版本没被别处改过。
+RESUME_VERSION_TOOLS: dict[str, type[PreparedResume] | type[PreparedHeader]] = {
+    "edit_resume_item": PreparedResume,
+    "edit_resume_header": PreparedHeader,
+}
 
 
 class PreparedJob(SetJobArgs):
@@ -249,8 +257,8 @@ async def _apply_resume(session: AsyncSession, action: AgentAction) -> AppliedAc
 
 
 async def verify_action_version(session: AsyncSession, action: AgentAction) -> None:
-    if action.tool == "edit_resume_item":
-        args = PreparedResume.model_validate(action.args_json)
+    if action.tool in RESUME_VERSION_TOOLS:
+        args = RESUME_VERSION_TOOLS[action.tool].model_validate(action.args_json)
         try:
             loaded = await load_resume(
                 session, action.user_id, args.run_id, include_history=False
@@ -266,6 +274,16 @@ async def _apply_memory(session: AsyncSession, action: AgentAction) -> AppliedAc
     return AppliedAction(result, undo)
 
 
+async def _apply_header(session: AsyncSession, action: AgentAction) -> AppliedAction:
+    result, previous, applied = await apply_header(session, action)
+    undo = ResumeUndo(
+        run_id=action.args_json["run_id"],
+        previous_version_id=previous,
+        applied_version_id=applied,
+    )
+    return AppliedAction(result, undo.model_dump(mode="json"))
+
+
 async def _apply_job_note(session: AsyncSession, action: AgentAction) -> AppliedAction:
     return AppliedAction(*await apply_job_note(session, action))
 
@@ -277,6 +295,7 @@ async def apply_write(session: AsyncSession, action: AgentAction) -> Payload:
     apply = {
         "set_current_job": _apply_job,
         "edit_resume_item": _apply_resume,
+        "edit_resume_header": _apply_header,
         "add_job_note": _apply_job_note,
         "remember": _apply_memory,
         "forget": _apply_memory,
@@ -348,6 +367,7 @@ async def undo_write(session: AsyncSession, action: AgentAction) -> Payload:
         "set_current_job": _undo_job,
         "ask_user": _undo_job,
         "edit_resume_item": _undo_resume,
+        "edit_resume_header": _undo_resume,
         "remember": undo_memory,
         "record_application": undo_application,
         "add_job_note": undo_job_note,
