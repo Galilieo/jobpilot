@@ -344,8 +344,10 @@ def _needs_memory_confirmation(state: AgentState, name: str) -> bool:
         return False
     if name == "forget":
         return True
-    return not state.get("input_clean", False) or state.get(
-        "external_context_read", False
+    return (
+        not state.get("input_clean", False)
+        or state.get("external_context_read", False)
+        or state.get("message_used_as_jd", False)
     )
 
 
@@ -617,14 +619,7 @@ async def _propose(agent: AgentDeps, state: AgentState) -> AgentState:
             )
         elif call["name"] in RECORD_TOOLS:
             parsed_args = TOOLS[call["name"]].parse_arguments(call["arguments"])
-            args = await prepare_memory(
-                ToolContext(
-                    agent,
-                    call,
-                    message_used_as_jd=state.get("message_used_as_jd", False),
-                ),
-                parsed_args,
-            )
+            args = await prepare_memory(ToolContext(agent, call), parsed_args)
         else:
             args = await _result_for(
                 agent, call, message_used_as_jd=state.get("message_used_as_jd", False)

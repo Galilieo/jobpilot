@@ -1,7 +1,7 @@
 """通过对话与假模型验证自动记录、撤销和冻结快照。"""
 
 import asyncio
-from json import loads
+from json import dumps, loads
 
 import httpx
 import pytest
@@ -20,7 +20,8 @@ from jobpilot.tests.test_agent_api import (
     reply,
     sign_in,
 )
-from jobpilot.tests.test_call_accounting import fake_upstream
+from jobpilot.tests.test_call_accounting import completion_response, fake_upstream
+from jobpilot.tests.test_jobs_api import JD, OUTPUT
 
 QUOTE = "我不投外包"
 CONTENT = "不投外包公司"
@@ -72,16 +73,39 @@ async def test_source_must_be_exact_current_body(
     assert await entries(async_client) == []
 
 
-async def test_body_used_as_jd_cannot_also_be_remembered(
-    async_client: httpx.AsyncClient,
+@pytest.mark.parametrize("parse_first", [True, False])
+async def test_body_used_as_jd_turns_remember_into_card(
+    async_client: httpx.AsyncClient, parse_first: bool
 ):
+    # 正文当 JD 用过，偏好句仍可能是用户本人说的：交给用户确认，不直接拒绝。
     await sign_in(async_client)
     path = await conversation(async_client)
-    steps = await call(
-        async_client, path, QUOTE, remember(), ("parse_jd", {"source": "message"})
-    )
-    assert steps[0]["status"] == 422
-    assert await entries(async_client) == []
+    parse = ("parse_jd", {"source": "message"})
+
+    def respond(request: httpx.Request):
+        payload = loads(request.content)
+        if not payload.get("stream"):
+            return completion_response(dumps(OUTPUT))
+        tools = [m for m in payload["messages"] if m["role"] == "tool"]
+        if not parse_first:
+            return reply() if tools else batch(remember(), parse)
+        if not tools:
+            return batch(parse)
+        return reply() if len(tools) > 1 else batch(remember())
+
+    async with fake_upstream(respond) as fake:
+        app.dependency_overrides[get_model_client] = lambda: fake
+        # 同批调用时用短正文：长度本身不触发出卡，只靠「正文当 JD 用」这一条。
+        body = f"{JD}\n{QUOTE}。" if parse_first else f"{QUOTE}。"
+        card = card_of(await send(async_client, path, body))
+        assert card["tool"] == "remember"
+        assert await entries(async_client) == []
+        confirmed = await async_client.post(
+            f"{path}/actions/{card['action_id']}", json={"decision": "confirm"}
+        )
+    assert done_of(confirmed)["status"] == "succeeded"
+    (saved,) = await entries(async_client)
+    assert saved["content"] == CONTENT
 
 
 async def test_record_duplicate_and_undo_add_replace_forget(

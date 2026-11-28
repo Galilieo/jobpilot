@@ -107,17 +107,10 @@ def _memory_error_payload(error: MemoryError) -> Payload:
     return result
 
 
-def _validate_quote(
-    message: Message | None, quote: str, *, message_used_as_jd: bool
-) -> Message:
-    if (
-        message is None
-        or message_used_as_jd
-        or not contains_complete_sentence(message.content, quote)
-    ):
-        raise MemoryError(
-            "记忆依据必须逐字来自本轮用户正文的完整句子，且正文未被用作 JD", 422
-        )
+def _validate_quote(message: Message | None, quote: str) -> Message:
+    # 正文是否可疑（当 JD 用过、带附件等）由图路由决定出卡，这里只核对原话。
+    if message is None or not contains_complete_sentence(message.content, quote):
+        raise MemoryError("记忆依据必须逐字来自本轮用户正文的完整句子", 422)
     return message
 
 
@@ -245,9 +238,7 @@ async def prepare_memory(
                 session, agent.user_id, agent.conversation_id, agent.run_id, lock=False
             )
             message = _validate_quote(
-                await agent_input(agent.user_id, session, run.run_id),
-                args.quote,
-                message_used_as_jd=context.message_used_as_jd,
+                await agent_input(agent.user_id, session, run.run_id), args.quote
             )
             await _validate_run_limit(session, agent.user_id, run.run_id)
             return await _prepare_card_args(session, agent.user_id, args, message)
@@ -318,9 +309,7 @@ async def apply_memory_card(
     args_json = action.args_json
     quote = str(args_json["quote"])
     message = _validate_quote(
-        await agent_input(action.user_id, session, action.run_id),
-        quote,
-        message_used_as_jd=False,
+        await agent_input(action.user_id, session, action.run_id), quote
     )
     await _validate_run_limit(session, action.user_id, action.run_id)
     source = _source(message, quote)
@@ -389,9 +378,7 @@ async def _record(
     if prior is not None:
         return prior.result_json or {"status": 409, "error": "旧版记忆操作已失效"}
     message = _validate_quote(
-        await agent_input(agent.user_id, session, run.run_id),
-        args.quote,
-        message_used_as_jd=context.message_used_as_jd,
+        await agent_input(agent.user_id, session, run.run_id), args.quote
     )
     await _validate_run_limit(session, agent.user_id, run.run_id)
 
