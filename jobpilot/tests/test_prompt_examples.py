@@ -157,3 +157,14 @@ def test_writing_preference_outside_the_options_is_not_mapped_to_a_nearby_one() 
     选了「平实」写进去。提示词要写明：说明可选的选项让用户定。
     """
     assert "不要替用户选" in load_prompt("agent").text
+
+
+def test_open_ended_polish_goes_straight_to_the_edit_card() -> None:
+    """来源：任务 AB 开发集 e12-dev-17、e12-dev-18（重跑后）。
+
+    用户说「第 2 条太长了，帮我精简一下」，模型先追问怎么精简；说「第 5 条改得更偏
+    业务影响」，模型在回复里给出改写再问要不要改。开放式润色应直接提出 polish，
+    由确认卡让用户看改写结果。
+    """
+    assert "不要先在回复里给出改写" in load_prompt("agent").text
+    assert "不要先追问怎么改" in load_prompt("agent").text
