@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from jobpilot.db.models import CriterionField, FactKind, FactSource, Responsibility
+from jobpilot.services.agent.tools import TOOLS
 from jobpilot.services.criteria_match import CriterionCandidate
 from jobpilot.services.facts import (
     FactExtraction,
@@ -136,3 +137,16 @@ def test_match_job_example_follows_program_rules() -> None:
     assert built.hard_summary.partial == 1
     assert built.preferred_summary.total == 1
     assert built.preferred_summary.missing == 1
+
+
+def test_search_tool_and_prompt_cover_asking_about_earlier_conversations() -> None:
+    """该不该搜由工具说明和提示词写明的触发条件决定。
+
+    来源：任务 AB 开发集 e12-dev-24、e13-dev-02：用户提起以前聊过的事，模型没搜就说
+    「没有相关记录」。
+    """
+    description = TOOLS["search_conversations"].description
+    prompt = load_prompt("agent").text
+    for text in (description, prompt):
+        assert "以前聊过" in text
+        assert "没搜过" in text
