@@ -1,7 +1,7 @@
 {
   "agent": {
-    "sha256": "67a8baa7f278631ccad290c0e64270636344ae3cdeaae3a2d860c99de942caba",
-    "version": 12
+    "sha256": "45a971da5c491082737ee89137315edd3723f6c2160acdacca855f9856fc69cb",
+    "version": 13
   },
   "compact_conversation": {
     "sha256": "41f33fb9fa35caa6011c83fdb2594f331d3d81f1459814eafc4ffafe5a057a96",
@@ -24,8 +24,8 @@
     "version": 3
   },
   "parse_jd": {
-    "sha256": "a727e28db54605d793e4f4baadfe9c377cb09a0f59195d094a8f0abcde413d7c",
-    "version": 8
+    "sha256": "6f4d1aa87d626205987800fe62c08f8cfd1046e41cfcb3a2cfe68a80692e719f",
+    "version": 9
   },
   "repair_json": {
     "sha256": "b53817242508469d9e6dd7ad74ae8f3d1b73a9ec44f248f1c8c49aec2c415918",

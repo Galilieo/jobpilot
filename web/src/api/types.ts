@@ -353,6 +353,8 @@ export interface BasicFields {
   education: string | null
   graduation_window: string | null
   application_deadline: string | null
+  // 招聘页的发布日期，不是开始或到岗时间；旧岗位解析时还没有这个字段。
+  posted_date?: string | null
   job_url?: string | null
 }
 

@@ -959,3 +959,21 @@ async def test_list_jobs_rejects_overlong_or_empty_query(
     assert (await signed_in.get("/api/jobs", params={"q": "a" * 60})).status_code == 200
     assert (await signed_in.get("/api/jobs", params={"q": "a" * 61})).status_code == 422
     assert (await signed_in.get("/api/jobs", params={"q": ""})).status_code == 422
+
+
+async def test_posted_date_is_kept_as_its_own_field(
+    signed_in: httpx.AsyncClient, model_outputs: list[str]
+) -> None:
+    # 招聘页页头的日期是发布日期；单独成字段，模型和匹配才不会把它当成开始日期。
+    raw_text = "日常实习项目\n2026-02-09\n" + JD
+    output = {
+        **OUTPUT,
+        "basic_fields": {**OUTPUT["basic_fields"], "posted_date": "2026-02-09"},
+    }
+    model_outputs.append(json.dumps(output, ensure_ascii=False))
+    response = await signed_in.post(
+        "/api/jobs", json={"raw_text": raw_text}, headers=new_idempotency_headers()
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["parsed"]["basic_fields"]["posted_date"] == "2026-02-09"

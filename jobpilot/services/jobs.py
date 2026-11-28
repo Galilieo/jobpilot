@@ -47,6 +47,8 @@ class BasicFields(_ModelOutput):
     education: str | None = Field(default=None, max_length=100)
     graduation_window: str | None = Field(default=None, max_length=100)
     application_deadline: str | None = Field(default=None, max_length=100)
+    # 招聘页标的发布或更新日期，不是开始日期；单独成字段，免得被当成到岗时间。
+    posted_date: str | None = Field(default=None, max_length=100)
     job_url: str | None = Field(default=None, max_length=2048)
 
 
