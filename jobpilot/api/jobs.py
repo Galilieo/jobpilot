@@ -39,7 +39,11 @@ from jobpilot.db.runs import set_run_status
 from jobpilot.services.applications import derive_job_stage
 from jobpilot.services.facts import TruncatedOutputError
 from jobpilot.services.injection import detect_injection
-from jobpilot.services.job_facets import job_cities, job_directions, matches_job_query
+from jobpilot.services.job_facets import (
+    job_cities,
+    job_directions,
+    matches_normalized_job_query,
+)
 from jobpilot.services.jobs import (
     BasicFields,
     ParsedJob,
@@ -48,7 +52,7 @@ from jobpilot.services.jobs import (
     effective_parsed_job,
     parse_job,
 )
-from jobpilot.services.keywords import normalize_keywords
+from jobpilot.services.keywords import normalize_key, normalize_keywords
 from jobpilot.services.llm_gateway import (
     BudgetExhaustedError,
     EmptyModelResponseError,
@@ -320,11 +324,12 @@ async def list_jobs(
     rows = await list_user_jobs(db, user.user_id)
     latest_reports = await latest_match_reports_by_job(db, user.user_id)
     stages = await latest_application_stages(user.user_id, db)
+    needle = normalize_key(q) if q is not None else None
     summaries = []
     for posting, user_job in rows:
         parsed = effective_parsed_job(posting, user_job)
-        if q is not None and not matches_job_query(
-            q, parsed=parsed, raw_text=posting.raw_text
+        if needle is not None and not matches_normalized_job_query(
+            needle, parsed=parsed, raw_text=posting.raw_text
         ):
             continue
         fields = parsed.basic_fields

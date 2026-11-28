@@ -267,9 +267,10 @@ def job_cities(location: str | None, table: CityTable | None = None) -> list[str
     return result or [OTHER_LABEL]
 
 
-def matches_job_query(query: str, *, parsed: ParsedJob, raw_text: str) -> bool:
-    """按忽略大小写和全半角的子串匹配标题、公司、地点、关键词或 JD 原文。"""
-    needle = normalize_key(query)
+def matches_normalized_job_query(
+    needle: str, *, parsed: ParsedJob, raw_text: str
+) -> bool:
+    """按已归一化的查询词匹配标题、公司、地点、关键词或 JD 原文。"""
     if not needle:
         return True
     fields = parsed.basic_fields
@@ -281,3 +282,10 @@ def matches_job_query(query: str, *, parsed: ParsedJob, raw_text: str) -> bool:
         raw_text,
     )
     return any(needle in normalize_key(text) for text in candidates if text)
+
+
+def matches_job_query(query: str, *, parsed: ParsedJob, raw_text: str) -> bool:
+    """按忽略大小写和全半角的子串匹配标题、公司、地点、关键词或 JD 原文。"""
+    return matches_normalized_job_query(
+        normalize_key(query), parsed=parsed, raw_text=raw_text
+    )

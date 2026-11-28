@@ -1,7 +1,7 @@
 """全量导出和彻底删除使用同一套带版本历史的合成数据。"""
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from html import unescape
 from uuid import UUID
 
@@ -321,6 +321,101 @@ async def test_purge_cascades_business_rows_and_anonymizes_model_calls(
         calls = (await session.scalars(select(ModelCall))).all()
         assert calls and all(call.user_id is call.run_id is None for call in calls)
         assert {call.purpose for call in calls} >= {"match", "rewrite"}
+
+
+async def test_archive_export_and_purge_cover_memory_writing_and_search_tables(
+    async_client: httpx.AsyncClient,
+    session_factory: Factory,
+) -> None:
+    from uuid import uuid4
+
+    from jobpilot.db.conversations import add_message
+    from jobpilot.db.models import (
+        AiRun,
+        Conversation,
+        Memory,
+        Message,
+        MessageChunk,
+        MessageRole,
+        RunStatus,
+        WritingPreference,
+    )
+
+    user_id = await _sign_in(async_client, "full-purge@account.invalid")
+    async with session_factory.begin() as session:
+        session.add(
+            Memory(
+                user_id=user_id,
+                category="job_pref",
+                content="只考虑正式岗位",
+                source={"kind": "manual"},
+            )
+        )
+        session.add(
+            WritingPreference(
+                user_id=user_id,
+                tone="平实",
+                source={"kind": "manual"},
+            )
+        )
+        conv = Conversation(
+            user_id=user_id,
+            title="历史归档测试",
+            memory_snapshot_json={
+                "job_pref": [{"id": "a1b2c3d4", "content": "只考虑正式岗位"}]
+            },
+        )
+        session.add(conv)
+        await session.flush()
+        run = AiRun(
+            user_id=user_id,
+            conversation_id=conv.conversation_id,
+            kind="agent",
+            status=RunStatus.SUCCEEDED,
+            finished_at=datetime.now(UTC),
+        )
+        session.add(run)
+        await session.flush()
+        await add_message(
+            session, run, MessageRole.USER, "user:1", "需要归档清理的一段话"
+        )
+        msg = await session.scalar(select(Message).where(Message.run_id == run.run_id))
+        assert msg is not None
+        session.add(
+            MessageChunk(
+                chunk_id=uuid4(),
+                user_id=user_id,
+                conversation_id=conv.conversation_id,
+                message_id=msg.message_id,
+                chunk_no=0,
+                content="需要归档清理的一段话",
+                span_start=0,
+                span_end=10,
+            )
+        )
+
+    exported = await _download(async_client)
+    assert len(exported["memory"]) == 1
+    assert len(exported["writing_preference"]) == 1
+    assert len(exported["conversations"]) == 1
+    assert exported["conversations"][0]["memory_snapshot_json"] == {
+        "job_pref": [{"id": "a1b2c3d4", "content": "只考虑正式岗位"}]
+    }
+    assert len(exported["messages"]) == 1
+    assert "message_chunks" not in exported
+
+    assert (await async_client.delete("/api/account")).status_code == 204
+    await _expire(session_factory, user_id)
+    assert await purge_accounts(session_factory) == PurgeResult(deleted=1, failed=0)
+
+    async with session_factory() as session:
+        for model in (Memory, WritingPreference, Conversation, Message, MessageChunk):
+            assert (
+                await session.scalar(
+                    select(model.user_id).where(model.user_id == user_id).limit(1)
+                )
+                is None
+            ), model.__tablename__
 
 
 async def _expire(session_factory: Factory, user_id: UUID) -> None:

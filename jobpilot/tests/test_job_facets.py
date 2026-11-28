@@ -128,3 +128,23 @@ def test_matches_job_query_checks_all_fields_and_normalizes_text() -> None:
     assert matches_job_query("ＦＡＳＴＡＰＩ", parsed=parsed, raw_text=raw)
     assert matches_job_query("知识库问答", parsed=parsed, raw_text=raw)
     assert not matches_job_query("Spring Boot", parsed=parsed, raw_text=raw)
+
+
+def test_matches_normalized_job_query_uses_pre_normalized_needle() -> None:
+    from jobpilot.services.job_facets import matches_normalized_job_query
+    from jobpilot.services.keywords import normalize_key
+
+    parsed = ParsedJob(
+        basic_fields=BasicFields(
+            title="AI 应用实习生", company="青梧数智", location="上海"
+        ),
+        requirements=[],
+        duties=[],
+        keywords=["FastAPI"],
+    )
+    needle = normalize_key("ＦＡＳＴＡＰＩ")
+    assert matches_normalized_job_query(needle, parsed=parsed, raw_text="")
+    assert matches_normalized_job_query("", parsed=parsed, raw_text="")
+    assert not matches_normalized_job_query(
+        normalize_key("Go"), parsed=parsed, raw_text=""
+    )

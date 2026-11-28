@@ -585,3 +585,148 @@ async def test_legacy_stored_search_snippet_is_ignored_on_read_and_export(
 
     exported = (await async_client.get("/api/account/export")).json()
     assert legacy_secret not in json.dumps(exported, ensure_ascii=False)
+
+
+async def test_concurrent_run_index_and_backfill_no_deadlock_and_ordered(
+    async_client: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    ollama_inputs: list[str],
+) -> None:
+    import asyncio
+
+    from jobpilot.db.message_chunks import run_messages_to_index
+    from jobpilot.services.message_index import index_finished_run
+
+    await sign_in(async_client)
+    conv_path = await conversation(async_client)
+    conv_id = UUID(conv_path.rsplit("/", 1)[-1])
+    user_id = UUID((await async_client.get("/api/me")).json()["user_id"])
+
+    async with session_factory.begin() as session:
+        run = AiRun(
+            user_id=user_id,
+            conversation_id=conv_id,
+            kind="agent",
+            status=RunStatus.SUCCEEDED,
+            finished_at=datetime.now(UTC),
+        )
+        session.add(run)
+        await session.flush()
+        for index in range(6):
+            await add_message(
+                session,
+                run,
+                MessageRole.USER,
+                f"u:{index}",
+                f"并发索引测试消息 {index}：包含多段可用于切分检索的关键文本内容。",
+            )
+
+    async with session_factory() as session:
+        ordered = await run_messages_to_index(user_id, session, run.run_id)
+    seqs = [item.seq for item in ordered]
+    assert seqs == sorted(seqs) and len(seqs) == 6
+
+    results = await asyncio.gather(
+        index_finished_run(session_factory, user_id, run.run_id),
+        backfill_message_index(session_factory),
+        index_finished_run(session_factory, user_id, run.run_id),
+    )
+    assert len(results) == 3
+
+    async with session_factory() as session:
+        chunks = list(
+            await session.scalars(
+                select(MessageChunk).where(MessageChunk.user_id == user_id)
+            )
+        )
+    assert len(chunks) == 6
+    assert all(chunk.embedding is not None for chunk in chunks)
+
+
+async def test_embed_texts_enforces_total_timeout_and_safe_client_options(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    from jobpilot.services.embedding import EmbeddingUnavailable, embed_texts
+
+    seen_client_kwargs: list[dict] = []
+    original_init = httpx.AsyncClient.__init__
+
+    def capture_init(self: httpx.AsyncClient, *args: object, **kwargs: object) -> None:
+        seen_client_kwargs.append(dict(kwargs))
+        original_init(self, *args, **kwargs)
+
+    async def slow_transport(
+        _transport: httpx.AsyncHTTPTransport, request: httpx.Request
+    ) -> httpx.Response:
+        await asyncio.sleep(1.0)
+        return httpx.Response(
+            200, request=request, json={"embeddings": [[1, *([0] * 1023)]]}
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "__init__", capture_init)
+    monkeypatch.setattr(
+        httpx.AsyncHTTPTransport, "handle_async_request", slow_transport
+    )
+
+    with pytest.raises(EmbeddingUnavailable):
+        await embed_texts(["测试超时"], settings.embedding_model, timeout=0.05)
+
+    assert len(seen_client_kwargs) == 1
+    assert seen_client_kwargs[0].get("follow_redirects") is False
+    assert seen_client_kwargs[0].get("trust_env") is False
+
+
+async def test_index_finished_run_handles_conversation_deleted_during_embedding(
+    async_client: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jobpilot.services.message_index import index_finished_run
+
+    await sign_in(async_client)
+    conv_path = await conversation(async_client)
+    conv_id = UUID(conv_path.rsplit("/", 1)[-1])
+    user_id = UUID((await async_client.get("/api/me")).json()["user_id"])
+
+    async with session_factory.begin() as session:
+        run = AiRun(
+            user_id=user_id,
+            conversation_id=conv_id,
+            kind="agent",
+            status=RunStatus.SUCCEEDED,
+            finished_at=datetime.now(UTC),
+        )
+        session.add(run)
+        await session.flush()
+        await add_message(
+            session,
+            run,
+            MessageRole.USER,
+            "u:1",
+            "正在索引时被删除的对话内容，需要完整走完向量请求边界",
+        )
+
+    async def delete_midflight(
+        _transport: httpx.AsyncHTTPTransport, request: httpx.Request
+    ) -> httpx.Response:
+        assert request.url.path == "/api/embed"
+        texts = json.loads(request.content)["input"]
+        assert (await async_client.delete(conv_path)).status_code == 204
+        return httpx.Response(
+            200, json={"embeddings": [[1, *([0] * 1023)]] * len(texts)}
+        )
+
+    monkeypatch.setattr(
+        httpx.AsyncHTTPTransport, "handle_async_request", delete_midflight
+    )
+    await index_finished_run(session_factory, user_id, run.run_id)
+
+    async with session_factory() as session:
+        remaining = await session.scalar(
+            select(func.count())
+            .select_from(MessageChunk)
+            .where(MessageChunk.conversation_id == conv_id)
+        )
+    assert remaining == 0

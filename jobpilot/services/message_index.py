@@ -1,5 +1,6 @@
 """把结束轮次的原文切块，先提交索引，再异步填充本机向量。"""
 
+import asyncio
 import logging
 import re
 from bisect import bisect_right
@@ -130,8 +131,9 @@ async def index_finished_run(
                     session, message, _index_chunks(message.content)
                 )
         if messages:
-            await _fill_embeddings(sessions, _IndexRun(user_id, run_id))
-    except SQLAlchemyError as error:
+            async with asyncio.timeout(_EMBEDDING_TIMEOUT * 2):
+                await _fill_embeddings(sessions, _IndexRun(user_id, run_id))
+    except (SQLAlchemyError, TimeoutError) as error:
         logger.warning("对话分块保存未完成（%s）", describe_error(error))
 
 

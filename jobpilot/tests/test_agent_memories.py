@@ -5,6 +5,7 @@ from json import loads
 
 import httpx
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from jobpilot.api.deps import get_model_client
 from jobpilot.db.memory_schema import MEMORY_AUTO_MAX_BODY_CHARS
@@ -478,3 +479,51 @@ async def test_record_memory_rejects_when_confirmation_card_still_pending(
         )
     assert res["status"] == 409
     assert await entries(async_client) == []
+
+
+async def test_memory_overflow_caps_entries_and_uses_safe_tool_serialization(
+    async_client: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    from uuid import UUID
+
+    from jobpilot.db.models import Memory
+
+    await sign_in(async_client)
+    user_id = UUID((await async_client.get("/api/me")).json()["user_id"])
+    async with session_factory.begin() as session:
+        for index in range(60):
+            body = (
+                f"联系方式13812345678偏好{index:02d}" + "甲" * 10
+                if index == 0
+                else f"偏好{index:02d}" + "甲" * 21
+            )
+            session.add(
+                Memory(
+                    user_id=user_id,
+                    category="job_pref",
+                    content=body,
+                    source={"kind": "manual"},
+                )
+            )
+    path = await conversation(async_client)
+    seen_tools: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        messages = loads(request.content)["messages"]
+        if messages[-1]["role"] == "tool":
+            seen_tools.append(messages[-1]["content"])
+            return reply("记忆已满")
+        return batch(remember())
+
+    async with fake_upstream(respond) as fake:
+        app.dependency_overrides[get_model_client] = lambda: fake
+        res = await send(async_client, path, QUOTE)
+
+    assert done_of(res)["status"] == "succeeded"
+    assert len(seen_tools) == 1
+    assert "13812345678" not in seen_tools[0]
+    payload = loads(seen_tools[0].splitlines()[1])
+    assert payload["status"] == 409
+    if "entries" in payload:
+        assert len(payload["entries"]) <= 50

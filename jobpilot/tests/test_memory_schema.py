@@ -135,6 +135,10 @@ def _round_trip(conn: Connection):
     assert recovered["cities"] == ["上海", "杭州"]
     assert set(recovered["excluded_types"]) == {"外包", "劳务派遣"}
     assert recovered["tone"] == "平实"
+    assert "甲" * 120 + "。" in recovered["job_notes"]
+    assert "乙" * 90 + "。" in recovered["job_notes"]
     command.upgrade(config, "head")
-    assert expected <= set(conn.scalars(text("SELECT content FROM memory")))
+    assert {*expected, "甲" * 120 + "。", "乙" * 90 + "。"} <= set(
+        conn.scalars(text("SELECT content FROM memory"))
+    )
     command.check(config)

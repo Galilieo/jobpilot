@@ -388,12 +388,10 @@ async def _record(agent: AgentDeps, call: ToolCall, result: Payload) -> None:
 
 
 def _tool_message(call: ToolCall, result: Payload) -> Payload:
-    # 整理空间需要保留每个条目的 ID。只有窗口不足时才按通用规则裁剪。
-    full_result = call["name"] in RECORD_TOOLS and "entries" in result
     return {
         "role": "tool",
         "tool_call_id": call["call_id"],
-        "content": serialize(result) if full_result else serialize_tool_result(result),
+        "content": serialize_tool_result(result),
     }
 
 

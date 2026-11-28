@@ -14,6 +14,7 @@ from jobpilot.db.memories import find_memory, list_memories
 from jobpilot.db.memory_schema import (
     MEMORY_BUDGET_CHARS,
     MEMORY_CONTENT_CHARS,
+    MEMORY_OVERFLOW_MAX_ENTRIES,
     MEMORY_SHORT_ID_LENGTH,
     MemoryCategory,
 )
@@ -174,7 +175,9 @@ def check_memory_capacity(
     used = sum(len(row.content) for row in rows if row is not current)
     if used + len(entry.content) > MEMORY_BUDGET_CHARS:
         raise MemoryError(
-            "记忆空间已满，请合并或删减已有条目", 409, reference_entries(rows)
+            "记忆空间已满，请合并或删减已有条目",
+            409,
+            reference_entries(rows[:MEMORY_OVERFLOW_MAX_ENTRIES]),
         )
     return None
 

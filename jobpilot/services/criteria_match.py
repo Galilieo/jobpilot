@@ -74,6 +74,7 @@ class CriteriaRules:
     education_modifiers: tuple[str, ...]
     schedule_modifiers: tuple[str, ...]
     indefinite_locations: tuple[str, ...]
+    location_exclusion_markers: tuple[str, ...]
 
     @property
     def degree_pattern(self) -> re.Pattern[str]:
@@ -116,6 +117,7 @@ def load_criteria_rules(path: Path) -> CriteriaRules:
         education_modifiers=tuple(data.get("education_modifiers") or ()),
         schedule_modifiers=tuple(data.get("schedule_modifiers") or ()),
         indefinite_locations=tuple(data.get("indefinite_locations") or ()),
+        location_exclusion_markers=tuple(data.get("location_exclusion_markers") or ()),
     )
 
 
@@ -189,20 +191,39 @@ def compare_location(
     """地点单独提示，不进入岗位要求覆盖或改写。"""
     if not preferred_cities:
         return None
+    rules = default_criteria_rules()
     normalized = normalize_key(location or "")
+    if any(
+        normalize_key(marker) in normalized
+        for marker in rules.location_exclusion_markers
+    ):
+        return LocationCheck(
+            LocationVerdict.REVIEW,
+            _LOCATION_NOTES[LocationVerdict.REVIEW],
+            location,
+            preferred_cities,
+        )
     actual = set(job_cities(location))
-    preferred = {city for name in preferred_cities for city in job_cities(name)}
+    preferred = {city for name in preferred_cities for city in job_cities(name)} - {
+        OTHER_LABEL,
+        MULTI_CITY_LABEL,
+    }
     recognized = actual - {OTHER_LABEL, MULTI_CITY_LABEL}
-    if recognized & preferred or any(
-        normalize_key(city) in normalized for city in preferred_cities
+    custom_preferred = [
+        normalize_key(name)
+        for name in preferred_cities
+        if job_cities(name) == [OTHER_LABEL]
+    ]
+    if recognized & preferred or (
+        (not recognized or custom_preferred)
+        and any(city in normalized for city in custom_preferred)
     ):
         verdict = LocationVerdict.MATCH
     elif (
         not recognized
         or MULTI_CITY_LABEL in actual
         or any(
-            normalize_key(marker) in normalized
-            for marker in default_criteria_rules().indefinite_locations
+            normalize_key(marker) in normalized for marker in rules.indefinite_locations
         )
     ):
         verdict = LocationVerdict.REVIEW

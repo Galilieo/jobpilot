@@ -201,6 +201,9 @@ def test_program_defers_when_part_of_requirement_is_unrecognized(text: str) -> N
         ("全国", ["上海"], "review"),
         ("远程", ["上海"], "review"),
         ("北京，可远程", ["上海"], "review"),
+        ("北京（不招上海）", ["上海"], "review"),
+        ("全国（上海除外）", ["上海"], "review"),
+        ("北京（不含上海）", ["上海"], "review"),
     ],
 )
 def test_location_comparison(location, cities, expected):

@@ -60,6 +60,7 @@ async def run_messages_to_index(
                 Message.run_id == run_id,
                 AiRun.finished_at.is_not(None),
             )
+            .order_by(Message.seq)
             .with_for_update(of=Message, read=True, key_share=True)
         )
     )

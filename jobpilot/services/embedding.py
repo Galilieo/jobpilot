@@ -1,5 +1,6 @@
 """调用本机 Ollama，把一批文本转成与输入顺序对应的向量。"""
 
+import asyncio
 import logging
 from json import dumps
 from math import isfinite
@@ -38,19 +39,24 @@ async def embed_texts(
     started = monotonic()
     succeeded = False
     try:
-        async with httpx.AsyncClient(
-            base_url=settings.ollama_base_url, timeout=timeout, trust_env=False
-        ) as client:
-            response = await client.post(
-                "/api/embed", json={"model": model, "input": texts, "truncate": False}
-            )
-            response.raise_for_status()
+        async with asyncio.timeout(timeout):
+            async with httpx.AsyncClient(
+                base_url=settings.ollama_base_url,
+                timeout=timeout,
+                follow_redirects=False,
+                trust_env=False,
+            ) as client:
+                response = await client.post(
+                    "/api/embed",
+                    json={"model": model, "input": texts, "truncate": False},
+                )
+                response.raise_for_status()
         vectors = _EmbedResponse.model_validate_json(response.content).embeddings
         if len(vectors) != len(texts) or not all(map(_valid_vector, vectors)):
             raise EmbeddingUnavailable("本机 Ollama 返回的向量规格不符")
         succeeded = True
         return vectors
-    except (httpx.HTTPError, ValidationError):
+    except (httpx.HTTPError, ValidationError, TimeoutError):
         raise EmbeddingUnavailable("本机 Ollama 暂不可用") from None
     finally:
         metrics = {

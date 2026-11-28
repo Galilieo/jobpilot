@@ -73,3 +73,14 @@ indefinite_locations:
   - 待定
   - 远程
   - remote
+
+# 地点包含这些排除词时，不自动判为命中，改为待核对。
+location_exclusion_markers:
+  - 不招
+  - 除外
+  - 不含
+  - 排除
+  - 不考虑
+  - 除了
+  - 不去
+  - 不接受

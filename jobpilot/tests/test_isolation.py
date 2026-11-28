@@ -18,6 +18,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from jobpilot.api.deps import get_session_factory
 from jobpilot.db.account_export import export_business_records
@@ -1203,3 +1204,257 @@ async def test_conversation_search_tools_only_read_callers_history(
     assert foreign["status"] == missing["status"] == 404
     assert foreign["error"] == missing["error"]
     assert owned.get("error") is None
+
+
+async def test_cross_user_citations_and_search_locators_resolve_deleted(
+    user_a: httpx.AsyncClient,
+    user_b: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    from jobpilot.db.conversations import add_message
+    from jobpilot.db.models import AiRun, Conversation, MessageRole, RunStatus
+
+    path_a = await conversation(user_a)
+    path_b = await conversation(user_b)
+    conv_a = UUID(path_a.rsplit("/", 1)[-1])
+    conv_b = UUID(path_b.rsplit("/", 1)[-1])
+    owner_a = UUID((await user_a.get("/api/me")).json()["user_id"])
+    owner_b = UUID((await user_b.get("/api/me")).json()["user_id"])
+
+    async with session_factory.begin() as session:
+        conv_b_row = await session.get(Conversation, conv_b)
+        assert conv_b_row is not None
+        conv_b_row.title = "别人家的机密标题"
+        run_b = AiRun(
+            user_id=owner_b,
+            conversation_id=conv_b,
+            kind="agent",
+            status=RunStatus.SUCCEEDED,
+            finished_at=datetime.now(UTC),
+        )
+        session.add(run_b)
+        await session.flush()
+        await add_message(session, run_b, MessageRole.USER, "user:1", "对方机密正文")
+
+        run_a = AiRun(
+            user_id=owner_a,
+            conversation_id=conv_a,
+            kind="agent",
+            status=RunStatus.SUCCEEDED,
+            finished_at=datetime.now(UTC),
+        )
+        session.add(run_a)
+        await session.flush()
+        await add_message(
+            session,
+            run_a,
+            MessageRole.TOOL,
+            "tool:1:0:c1",
+            "",
+            steps=[
+                {
+                    "tool": "search_conversations",
+                    "total": 1,
+                    "detail": {
+                        "query": "机密",
+                        "degraded": False,
+                        "hits": [{"conversation_id": str(conv_b), "seq": 1}],
+                    },
+                }
+            ],
+        )
+        await add_message(
+            session,
+            run_a,
+            MessageRole.ASSISTANT,
+            "final",
+            "看引用 [S1]",
+            steps=[
+                {"citations": [{"ref": "S1", "conversation_id": str(conv_b), "seq": 1}]}
+            ],
+        )
+
+    detail = (await user_a.get(path_a)).json()
+    search_hit = detail["messages"][0]["steps_json"][0]["detail"]["hits"][0]
+    cit = detail["messages"][1]["citations"][0]
+    assert search_hit["source_deleted"] is True
+    assert search_hit.get("title") is None and search_hit.get("snippet") is None
+    assert cit["source_deleted"] is True
+    assert cit.get("title") is None and cit.get("snippet") is None
+
+
+async def test_cross_user_memory_action_decide_and_undo_isolated(
+    user_a: httpx.AsyncClient,
+    user_b: httpx.AsyncClient,
+) -> None:
+    from jobpilot.api.deps import get_model_client
+    from jobpilot.main import app
+    from jobpilot.tests.test_agent_api import batch, card_of, message_body, reply
+    from jobpilot.tests.test_call_accounting import fake_upstream
+
+    path_a = await conversation(user_a)
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        msgs = json.loads(request.content)["messages"]
+        if msgs[-1]["role"] == "tool":
+            return reply("已记住")
+        return batch(
+            (
+                "remember",
+                {
+                    "category": "job_pref",
+                    "content": "只看全职",
+                    "quote": "我只看全职岗位",
+                },
+            )
+        )
+
+    async with fake_upstream(respond) as fake:
+        app.dependency_overrides[get_model_client] = lambda: fake
+        card = card_of(
+            await user_a.post(
+                f"{path_a}/messages",
+                json=message_body(
+                    "我只看全职岗位",
+                    attachments=[{"kind": "jd", "text": "附件触发确认卡"}],
+                ),
+            )
+        )
+
+    action_id = card["action_id"]
+    assert (
+        await user_b.post(f"{path_a}/actions/{action_id}", json={"decision": "confirm"})
+    ).status_code == 404
+    assert (
+        await user_a.post(f"{path_a}/actions/{action_id}", json={"decision": "confirm"})
+    ).status_code == 200
+    assert (await user_b.post(f"/api/actions/{action_id}/undo")).status_code == 404
+    assert (await user_a.get("/api/memories")).json()["entries"][0][
+        "content"
+    ] == "只看全职"
+
+
+async def test_writing_preference_api_is_isolated_between_users(
+    user_a: httpx.AsyncClient,
+    user_b: httpx.AsyncClient,
+) -> None:
+    updated = await user_a.put(
+        "/api/writing-preference",
+        json={"expected_revision": 0, "tone": "简洁有力", "tech_terms": "中英并列"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["values"] == {
+        "tone": "简洁有力",
+        "bullet_length": None,
+        "tech_terms": "中英并列",
+    }
+
+    view_b = (await user_b.get("/api/writing-preference")).json()
+    assert view_b["values"] == {"tone": None, "bullet_length": None, "tech_terms": None}
+
+
+async def test_preferred_cities_isolated_across_facts_agent_and_match_reports(
+    user_a: httpx.AsyncClient,
+    user_b: httpx.AsyncClient,
+    model_outputs: list[str],
+) -> None:
+    from jobpilot.api.deps import get_model_client
+    from jobpilot.main import app
+    from jobpilot.tests.test_agent_api import batch, reply
+    from jobpilot.tests.test_call_accounting import fake_upstream
+
+    for client, cities in ((user_a, ["上海"]), (user_b, ["北京"])):
+        await _create_fact(client, model_outputs)
+        facts_view = (await client.get("/api/facts")).json()
+        res = await client.put(
+            "/api/facts/criteria",
+            json={
+                "field": "preferred_cities",
+                "list_value": cities,
+                "confirmed": True,
+                "expected_revision": facts_view["draft"]["revision"],
+            },
+        )
+        assert res.status_code == 200, res.text
+        committed = await client.post(
+            "/api/facts/commit",
+            json={
+                "base_fact_set_id": facts_view["fact_set"]["fact_set_id"],
+                "expected_revision": res.json()["revision"],
+            },
+        )
+        assert committed.status_code == 200, committed.text
+
+    def _cities_of(facts_payload: dict) -> list[str]:
+        return next(
+            c["list_value"]
+            for c in facts_payload["criteria"]
+            if c["field"] == "preferred_cities"
+        )
+
+    assert _cities_of((await user_a.get("/api/facts")).json()) == ["上海"]
+    assert _cities_of((await user_b.get("/api/facts")).json()) == ["北京"]
+
+    for client, expected_cities in ((user_a, ["上海"]), (user_b, ["北京"])):
+        conv_path = await conversation(client)
+        tool_seen: list[dict] = []
+
+        def respond(request: httpx.Request, out=tool_seen) -> httpx.Response:
+            msgs = json.loads(request.content)["messages"]
+            if msgs[-1]["role"] == "tool":
+                body = msgs[-1]["content"]
+                out.append(json.loads(body[body.index("\n") + 1 : body.rindex("\n")]))
+                return reply("已读取")
+            return batch(("read_facts", {}))
+
+        previous_client = app.dependency_overrides.get(get_model_client)
+        try:
+            async with fake_upstream(respond) as fake:
+                app.dependency_overrides[get_model_client] = lambda: fake
+                assert (await send(client, conv_path, "看看我的求职条件")).is_success
+                await app.state.run_launcher.wait_all()
+        finally:
+            if previous_client is not None:
+                app.dependency_overrides[get_model_client] = previous_client
+            else:
+                app.dependency_overrides.pop(get_model_client, None)
+        assert _cities_of(tool_seen[0]) == expected_cities
+
+    for client, expected_status, expected_preferred in (
+        (user_a, "match", ["上海"]),
+        (user_b, "outside", ["北京"]),
+    ):
+        fact_id = (await client.get("/api/facts")).json()["facts"][0]["fact_id"]
+        job_id = await _create_job(client, model_outputs)
+        upd = await client.put(
+            f"/api/jobs/{job_id}",
+            json={
+                "basic_fields": {"location": "上海"},
+                "requirements": [{"type": "hard", "text": "熟悉 Python"}],
+            },
+        )
+        req_id = upd.json()["parsed"]["requirements"][0]["requirement_id"]
+        model_outputs.append(
+            json.dumps(
+                {
+                    "items": [
+                        {
+                            "requirement_id": req_id,
+                            "verdict": "covered",
+                            "fact_ids": [fact_id],
+                            "reason": "已掌握",
+                            "suggestion": "保留",
+                        }
+                    ],
+                    "main_gaps": [],
+                },
+                ensure_ascii=False,
+            )
+        )
+        matched = await client.post(
+            f"/api/jobs/{job_id}/match", headers=new_idempotency_headers()
+        )
+        assert matched.status_code == 201, matched.text
+        report = matched.json()
+        assert report["location_check"]["status"] == expected_status
+        assert report["location_check"]["preferred_cities"] == expected_preferred
