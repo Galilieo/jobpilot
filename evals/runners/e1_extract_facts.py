@@ -60,7 +60,10 @@ TOKENS_PER_SAMPLE = 60_000
 
 
 def git_state() -> dict[str, Any]:
-    """记录代码版本：有未提交的改动时，提交号不足以复现这次运行。"""
+    """记录代码版本：已跟踪的文件有未提交的改动时，提交号不足以复现这次运行。
+
+    未跟踪的文件不属于这个提交，不算脏；本机一直留着不提交的 jobpilot/Dockerfile。
+    """
 
     def git(*args: str) -> str:
         return subprocess.run(
@@ -69,7 +72,9 @@ def git_state() -> dict[str, Any]:
 
     return {
         "commit": git("rev-parse", "HEAD"),
-        "dirty": bool(git("status", "--porcelain", "--", "jobpilot")),
+        "dirty": bool(
+            git("status", "--porcelain", "--untracked-files=no", "--", "jobpilot")
+        ),
     }
 
 

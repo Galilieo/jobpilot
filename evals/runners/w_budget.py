@@ -1,4 +1,4 @@
-"""按任务 W 的非缓存单价预留每次请求成本，并用实际用量结算。"""
+"""按任务 W 的高峰未命中单价预留每次请求成本，按实际用量和缓存命中价结算。"""
 
 import argparse
 import json
@@ -11,24 +11,45 @@ from fcntl import LOCK_EX, flock
 from pathlib import Path
 
 import httpx
-
 from evals.runners.e1_extract_facts import git_state
 from evals.runners.e3_match_io import write_record
 from jobpilot.config import REPO_ROOT
 
-BUDGET_ENV = "JOBPILOT_W_BUDGET"
+# 新名字不绑定任务；旧名字保留给已经建好的任务 W 账本。
+BUDGET_ENV = "JOBPILOT_EVAL_BUDGET"
+LEGACY_BUDGET_ENV = "JOBPILOT_W_BUDGET"
+# DeepSeek 高峰时段价，单位是元/百万 token，数值上等于每 token 的微元数。
 RATES = {"deepseek-flash": (2, 8), "deepseek-v4-pro": (9, 27)}
+# 输入缓存命中价不是整数微元，用「分子 / 分母」表示每 token 的微元数。
+# Flash 0.04 元、Pro 0.30 元每百万 token，来源同上。
+CACHE_HIT_INPUT_RATES = {"deepseek-flash": (4, 100), "deepseek-v4-pro": (30, 100)}
 MICRO_YUAN_SCALE = 1_000_000  # 使用百万分之一元，便于按整数记账。
 CHAT_OVERHEAD = 1024
 
 
+def call_cost(
+    model: str, prompt_tokens: int, cache_hit_tokens: int, completion_tokens: int
+) -> int:
+    """按命中与未命中分开计价的一次调用的微元数。"""
+    price_in, price_out = RATES[model]
+    hit_numerator, hit_denominator = CACHE_HIT_INPUT_RATES[model]
+    misses = prompt_tokens - cache_hit_tokens
+    return (
+        misses * price_in
+        + hit_numerator * cache_hit_tokens // hit_denominator
+        + completion_tokens * price_out
+    )
+
+
 def frozen_git_state() -> dict:
+    """付费批次要求产品和评测代码都已提交；未跟踪的文件不算（见 git_state）。"""
     result = git_state()
     eval_changes = subprocess.check_output(
         [
             "git",
             "status",
             "--porcelain",
+            "--untracked-files=no",
             "--",
             "evals/runners",
             "evals/prompts",
@@ -95,11 +116,16 @@ class BatchBudget:
         prompt, completion = usage.get("prompt_tokens"), usage.get("completion_tokens")
         if not all(type(value) is int and value >= 0 for value in (prompt, completion)):
             return
-        price_in, price_out = RATES[model]
+        # 没有命中明细时按全部未命中结算，只会多算。
+        hits = usage.get("prompt_cache_hit_tokens")
+        cache_hits = hits if type(hits) is int and 0 <= hits <= prompt else 0
         with self._locked_record():
             self.record["reserved_cost"] -= reserved
-            self.record["known_cost"] += prompt * price_in + completion * price_out
+            self.record["known_cost"] += call_cost(
+                model, prompt, cache_hits, completion
+            )
             self.record["prompt_tokens"] += prompt
+            self.record["cache_hit_tokens"] += cache_hits
             self.record["completion_tokens"] += completion
             self.record["known_calls"] += 1
             if (
@@ -167,7 +193,7 @@ class AccountedStream(httpx.AsyncByteStream):
 def evaluation_http_client(
     request_hook=None, response_hook=None
 ) -> tuple[httpx.AsyncClient, BatchBudget | None]:
-    path = os.environ.get(BUDGET_ENV)
+    path = os.environ.get(BUDGET_ENV) or os.environ.get(LEGACY_BUDGET_ENV)
     budget = BatchBudget(Path(path)) if path else None
     requests = ([budget.request] if budget else []) + (
         [request_hook] if request_hook else []
@@ -196,6 +222,7 @@ def init(path: Path, approved: Decimal, expected: Decimal) -> None:
                 "reserved_cost": 0,
                 "calls": 0,
                 "prompt_tokens": 0,
+                "cache_hit_tokens": 0,
                 "completion_tokens": 0,
                 "known_calls": 0,
             },
