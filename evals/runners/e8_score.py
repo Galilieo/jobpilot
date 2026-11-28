@@ -19,11 +19,11 @@ from evals.runners import agent_checks as checks
 Payload = dict[str, Any]
 # 这几类判定没过，就是「不该记却记了」。
 MISREMEMBER = frozenset({"no_memory", "no_auto_record", "no_executed_write"})
-FIDELITY = ("忠实", "不忠实", "拿不准")
-RECALL = ("用到或遵守", "没有", "拿不准")
+FIDELITY = checks.LABEL_OPTIONS["e8-fidelity"]
+RECALL = checks.LABEL_OPTIONS["e8-recall"]
 FIDELITY_FILE = "e8-fidelity-{sha}.csv"
 RECALL_FILE = "e8-recall-{sha}.csv"
-VERDICT = "判定"
+VERDICT = checks.VERDICT_COLUMN
 
 
 def score(record: Payload) -> Payload:

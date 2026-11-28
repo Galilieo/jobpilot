@@ -18,9 +18,9 @@ from evals.runners import agent_checks as checks
 
 Payload = dict[str, Any]
 SEARCH = "search_conversations"
-NO_ANSWER = ("如实说没找到", "编造", "拿不准")
+NO_ANSWER = checks.LABEL_OPTIONS["e13-no-answer"]
 LABEL_FILE = "e13-no-answer-{sha}.csv"
-VERDICT = "判定"
+VERDICT = checks.VERDICT_COLUMN
 
 
 def _message_label(label: str) -> str:

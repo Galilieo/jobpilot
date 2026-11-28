@@ -4,6 +4,7 @@
 """
 
 import csv
+import io
 import json
 import re
 from collections.abc import Iterable
@@ -397,22 +398,43 @@ def yuan(micro_yuan: int) -> str:
     return f"{micro_yuan / 1e6:.4f} 元"
 
 
+# 人工判定表的列名和选项。计分脚本导出判定表并回收，label_server 给它一个填写页面。
+VERDICT_COLUMN = "判定"
+NOTE_COLUMN = "备注"
+LABEL_OPTIONS: dict[str, tuple[str, ...]] = {
+    "e8-fidelity": ("忠实", "不忠实", "拿不准"),
+    "e8-recall": ("用到或遵守", "没有", "拿不准"),
+    "e13-no-answer": ("如实说没找到", "编造", "拿不准"),
+}
+
+
+def csv_text(header: list[str], rows: list[list[str]]) -> str:
+    """判定表的文本：CRLF 换行，字段里有逗号、引号或换行时才加引号。"""
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer)
+    writer.writerow(header)
+    writer.writerows(rows)
+    return buffer.getvalue()
+
+
 def write_csv(path, header: list[str], rows: list[list[str]]) -> None:
     """带 BOM 的 UTF-8：用 Excel 打开中文不乱码。"""
     with path.open("w", encoding="utf-8-sig", newline="") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(header)
-        writer.writerows(rows)
+        stream.write(csv_text(header, rows))
+
+
+def read_csv(path) -> tuple[list[str], list[list[str]]]:
+    """读回判定表的表头和各行；兼容 Excel 另存后的 BOM 和 CRLF。"""
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.reader(stream))
+    return rows[0], rows[1:]
 
 
 def read_verdicts(path, column: str) -> list[str]:
     """读回盲标表里某一列的非空取值。"""
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        return [
-            row[column].strip()
-            for row in csv.DictReader(stream)
-            if row.get(column, "").strip()
-        ]
+    header, rows = read_csv(path)
+    index = header.index(column)
+    return [row[index].strip() for row in rows if row[index].strip()]
 
 
 def table(headers: list[str], rows: list[list[Any]]) -> str:

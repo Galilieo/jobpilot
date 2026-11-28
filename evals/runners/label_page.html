@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人工判定表</title>
+<style>
+  body { margin: 0; font: 16px/1.6 -apple-system, "PingFang SC", sans-serif; color: #1f2329; background: #f5f6f7; }
+  header { position: sticky; top: 0; z-index: 1; background: #fff; border-bottom: 1px solid #dde1e6;
+           padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+  h1 { font-size: 17px; margin: 0 12px 0 0; }
+  nav button { margin-right: 6px; }
+  nav button.active { font-weight: 600; border-color: #1677ff; color: #1677ff; }
+  #status { color: #5f6672; font-size: 14px; flex-basis: 100%; }
+  main { max-width: 920px; margin: 0 auto; padding: 16px 20px 80px; }
+  .bar { height: 6px; background: #e5e8ec; border-radius: 3px; overflow: hidden; margin: 8px 0 16px; }
+  .bar > div { height: 100%; background: #1677ff; transition: width .2s; }
+  .tools { margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center;
+           font-size: 14px; color: #5f6672; }
+  .card { background: #fff; border: 1px solid #dde1e6; border-left: 4px solid #c9ced6; border-radius: 6px;
+          padding: 14px 18px; margin-bottom: 14px; scroll-margin-top: 110px; }
+  .card.done { border-left-color: #389e0d; }
+  dl { margin: 0 0 12px; display: grid; grid-template-columns: 8.5em 1fr; gap: 4px 12px; }
+  dt { color: #5f6672; }
+  dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  dd.long { max-height: 14em; overflow: auto; background: #fafbfc; padding: 6px 10px; border-radius: 4px; }
+  .opts { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+  label.opt { padding: 6px 14px; border: 1px solid #c9ced6; border-radius: 18px; cursor: pointer; user-select: none; }
+  label.opt:has(input:checked) { background: #1677ff; border-color: #1677ff; color: #fff; }
+  label.opt input { position: absolute; opacity: 0; }
+  .note { margin-top: 10px; }
+  .note input { width: min(560px, 100%); padding: 6px 10px; border: 1px solid #c9ced6; border-radius: 4px; font: inherit; }
+  .clear { margin-top: 10px; margin-left: 12px; font-size: 14px; color: #5f6672; background: none; border: 0;
+           cursor: pointer; text-decoration: underline; display: none; }
+  .card.done .clear { display: inline; }
+  button { font: inherit; padding: 5px 12px; border: 1px solid #c9ced6; border-radius: 4px; background: #fff; cursor: pointer; }
+  .empty { color: #5f6672; padding: 40px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>人工判定表</h1>
+  <nav id="tabs"></nav>
+  <span id="status"></span>
+</header>
+<main>
+  <div id="progress"></div>
+  <div class="tools">
+    <label><input type="checkbox" id="only-unlabeled"> 只看没标的</label>
+    <label><input type="checkbox" id="advance" checked> 选完自动跳到下一条</label>
+    <button id="export" hidden>导出当前这张表为 CSV</button>
+    <button id="export-all" hidden>导出全部有改动的表</button>
+  </div>
+  <div id="list"></div>
+</main>
+<script>
+"use strict";
+// 数据在生成页面时内嵌：直接用文件打开时读不到旁边的 CSV。
+const DATA = __DATA__;
+
+const storageKey = (file) => "jobpilot-labels:" + file;
+const isLabeled = (verdict, note) => Boolean(verdict || note);
+const status = (text) => { document.querySelector("#status").textContent = text; };
+// outbox 是「浏览器里改了、还没写回磁盘」的条目；不连本地服务时它就是唯一的存储。
+let sheets = DATA.sheets.map((sheet) => ({ ...sheet, outbox: {} }));
+// 打开时停在第一张还有没标条目的表上。
+let current = Math.max(0, sheets.findIndex((sheet) => sheet.rows.some((row) => !isLabeled(row[sheet.verdict], row[sheet.note]))));
+let timer = null;
+
+function stored(sheet) {
+  try { return JSON.parse(localStorage.getItem(storageKey(sheet.file)) || "{}"); }
+  catch { return {}; }
+}
+
+function value(sheet, index) {
+  return {
+    verdict: sheet.rows[index][sheet.verdict] || "",
+    note: sheet.rows[index][sheet.note] || "",
+    ...sheet.outbox[index],
+  };
+}
+
+function doneCount(sheet) {
+  return sheet.rows.reduce((count, _row, index) => count + isLabeled(value(sheet, index).verdict, value(sheet, index).note), 0);
+}
+
+function save(sheet, index, patch) {
+  sheet.outbox[index] = { ...value(sheet, index), ...patch, dirty: true };
+  localStorage.setItem(storageKey(sheet.file), JSON.stringify(sheet.outbox));
+  renderProgress();
+  if (!DATA.token) {
+    status("已保存在浏览器里，标完请导出 CSV");
+    return;
+  }
+  clearTimeout(timer);
+  timer = setTimeout(() => push(sheet), 250);
+}
+
+async function push(sheet) {
+  clearTimeout(timer);
+  for (const [index, item] of Object.entries(sheet.outbox)) {
+    if (!item.dirty) continue;
+    try {
+      const response = await fetch("api/label", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Label-Token": DATA.token },
+        body: JSON.stringify({ sheet: sheet.file, row: Number(index), verdict: item.verdict || "", note: item.note || "" }),
+      });
+      if (!response.ok) throw new Error(response.status);
+    } catch {
+      status("没连上本地服务，改动先留在浏览器里；下次打开会自动补写");
+      return;
+    }
+    // 发送期间又被改过的条目留着，下一轮再发。
+    sheet.rows[index][sheet.verdict] = item.verdict || "";
+    sheet.rows[index][sheet.note] = item.note || "";
+    item.dirty = false;
+  }
+  for (const [index, item] of Object.entries(sheet.outbox)) {
+    if (!item.dirty) delete sheet.outbox[index];
+  }
+  localStorage.setItem(storageKey(sheet.file), JSON.stringify(sheet.outbox));
+  status("已保存到磁盘");
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+}
+
+function field(name, text, long) {
+  return `<dt>${escapeHtml(name)}</dt><dd${long ? ' class="long"' : ""}>${escapeHtml(text)}</dd>`;
+}
+
+function renderTabs() {
+  document.querySelector("#tabs").innerHTML = sheets.map((sheet, index) =>
+    `<button type="button" data-index="${index}" class="${index === current ? "active" : ""}">${escapeHtml(sheet.title)}</button>`
+  ).join("");
+  for (const button of document.querySelectorAll("#tabs button")) {
+    button.onclick = () => {
+      // 离开一张表之前，把还没发出去的改动发掉。
+      clearTimeout(timer);
+      if (DATA.token) push(sheets[current]);
+      current = Number(button.dataset.index);
+      render();
+    };
+  }
+}
+
+function renderProgress() {
+  const total = sheets.reduce((count, sheet) => count + sheet.rows.length, 0);
+  const done = sheets.reduce((count, sheet) => count + doneCount(sheet), 0);
+  const percent = total ? (100 * done) / total : 0;
+  document.querySelector("#progress").innerHTML =
+    `<div>已标 ${done} / ${total} 条</div><div class="bar"><div style="width: ${percent}%"></div></div>`;
+}
+
+function renderList() {
+  const sheet = sheets[current];
+  const onlyUnlabeled = document.querySelector("#only-unlabeled").checked;
+  const indexes = sheet.rows.map((_row, index) => index).filter(
+    (index) => !onlyUnlabeled || !isLabeled(value(sheet, index).verdict, value(sheet, index).note));
+  if (!indexes.length) {
+    document.querySelector("#list").innerHTML =
+      `<div class="empty">${onlyUnlabeled ? "这张表都标完了。" : "这张表没有条目。"}</div>`;
+    return;
+  }
+  document.querySelector("#list").innerHTML = indexes.map((index) => {
+    const item = value(sheet, index);
+    const fields = sheet.header.map((name, column) =>
+      column === sheet.verdict || column === sheet.note ? "" : field(name, sheet.rows[index][column], name !== "条目编号")
+    ).join("");
+    const options = sheet.options.map((option) =>
+      `<label class="opt"><input type="radio" name="opt-${index}" value="${escapeHtml(option)}"` +
+      `${option === item.verdict ? " checked" : ""}>${escapeHtml(option)}</label>`
+    ).join("");
+    return `<article class="card ${isLabeled(item.verdict, item.note) ? "done" : ""}" data-index="${index}">
+      <dl>${fields}</dl>
+      <div class="opts">${options}</div>
+      <div class="note"><input type="text" placeholder="备注（可空）" value="${escapeHtml(item.note)}"></div>
+      <button type="button" class="clear">清除这条</button>
+    </article>`;
+  }).join("");
+  for (const card of document.querySelectorAll("#list .card")) {
+    const index = Number(card.dataset.index);
+    for (const radio of card.querySelectorAll("input[type=radio]")) {
+      radio.onchange = () => {
+        save(sheet, index, { verdict: radio.value });
+        card.classList.add("done");
+        if (document.querySelector("#advance").checked) advance(index);
+      };
+    }
+    card.querySelector(".note input").oninput = (event) => {
+      save(sheet, index, { note: event.target.value });
+      const item = value(sheet, index);
+      card.classList.toggle("done", isLabeled(item.verdict, item.note));
+    };
+    card.querySelector(".clear").onclick = () => {
+      save(sheet, index, { verdict: "", note: "" });
+      renderList();
+    };
+  }
+}
+
+function advance(index) {
+  const sheet = sheets[current];
+  let next = index + 1;
+  while (next < sheet.rows.length && isLabeled(value(sheet, next).verdict, value(sheet, next).note)) next += 1;
+  if (next < sheet.rows.length) {
+    const target = document.querySelector(`#list .card[data-index="${next}"]`);
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+  } else if (current + 1 < sheets.length) {
+    // 这张表标完了，后面还有别的表：换到下一张。
+    current += 1;
+    render();
+    document.querySelector("#list .card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+
+// 不连本地服务时的出路：按计分脚本读的格式（BOM、CRLF、必要时加引号）导出 CSV。
+function csvCell(text) {
+  const value = String(text ?? "");
+  return /[",\r\n]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value;
+}
+
+function download(sheet) {
+  // 不连服务时新标的条目只在 outbox 里，页面带的行还没更新：导出要把两层合起来。
+  const labeled = sheet.rows.map((row, index) => {
+    const item = value(sheet, index);
+    const merged = [...row];
+    merged[sheet.verdict] = item.verdict;
+    merged[sheet.note] = item.note;
+    return merged;
+  });
+  const rows = [sheet.header, ...labeled].map((row) => row.map(csvCell).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\ufeff" + rows + "\r\n"], { type: "text/csv;charset=utf-8" }));
+  const link = Object.assign(document.createElement("a"), { href: url, download: sheet.file });
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function hasLabels(sheet) {
+  return doneCount(sheet) > 0;
+}
+
+function render() {
+  renderTabs();
+  renderProgress();
+  renderList();
+  window.scrollTo(0, 0);
+}
+
+function init() {
+  // 上次在这个浏览器里改了、但没写回磁盘的条目，优先于页面里带的磁盘内容。
+  for (const sheet of sheets) sheet.outbox = stored(sheet);
+  document.querySelector("#only-unlabeled").onchange = renderList;
+  if (DATA.token) {
+    status("已连接本地服务，改动会即时写回 CSV");
+    for (const sheet of sheets) push(sheet);
+  } else {
+    document.querySelector("#export").hidden = false;
+    document.querySelector("#export-all").hidden = false;
+    status("没有连本地服务：改动保存在这个浏览器里，标完请导出 CSV");
+  }
+  document.querySelector("#export").onclick = () => download(sheets[current]);
+  document.querySelector("#export-all").onclick = () => {
+    const changed = sheets.filter(hasLabels);
+    if (!changed.length) status("还没有标任何一条");
+    for (const sheet of changed) download(sheet);
+  };
+  render();
+}
+
+init();
+</script>
+</body>
+</html>
