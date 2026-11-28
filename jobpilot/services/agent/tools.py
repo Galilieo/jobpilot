@@ -128,7 +128,8 @@ TOOLS = {
         _register(
             "read_resume",
             ToolCategory.READ,
-            "按改写运行 ID 读取定制简历及版本",
+            "按改写运行 ID 读取定制简历及版本；每条带 bullet_no，"
+            "即整份简历从上到下的序号，对应用户说的「第 N 条」",
             ResumeArgs,
             read_tools.read_resume,
         ),
@@ -182,7 +183,8 @@ TOOLS = {
         _register(
             "edit_resume_item",
             ToolCategory.WRITE,
-            "引用本轮替换正文或润色要求，提议修改一条定制简历条目，须用户确认",
+            "引用本轮替换正文或润色要求，提议修改一条定制简历条目，须用户确认；"
+            "条目取自 read_resume，用户说「第 N 条」时 N 就是它的 bullet_no",
             EditResumeArgs,
             actions.prepare_resume,
         ),

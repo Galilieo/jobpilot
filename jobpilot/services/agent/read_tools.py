@@ -31,10 +31,12 @@ from jobpilot.services.agent.arguments import (
     MatchReportArgs,
     ResumeArgs,
 )
+from jobpilot.services.agent.edit_request import bullet_positions
 from jobpilot.services.agent.types import Payload, ToolArgs, ToolContext, ToolError
 from jobpilot.services.jobs import ParsedJob, effective_parsed_job
 from jobpilot.services.llm_gateway import preview_text
 from jobpilot.services.matching import load_match_inputs
+from jobpilot.services.resume_content import ResumeContent
 from jobpilot.services.resume_versions import ResumeNotFoundError, load_resume
 
 _MAX_ROWS = 30
@@ -135,6 +137,20 @@ async def read_match_report(context: ToolContext, args: MatchReportArgs) -> Payl
     }
 
 
+def numbered_content(content: ResumeContent) -> Payload:
+    """导出简历内容，并给每条标上整份简历里的序号。
+
+    用户说「第 N 条」时，模型照这个序号选条目，不用自己数；序号和编辑授权用的是同一套。
+    """
+    data = content.model_dump(mode="json")
+    positions = bullet_positions(content)
+    for section in data["sections"]:
+        for entry in section["entries"]:
+            for bullet in entry["bullets"]:
+                bullet["bullet_no"] = positions[UUID(bullet["bullet_id"])]
+    return data
+
+
 async def read_resume(context: ToolContext, args: ResumeArgs) -> Payload:
     async with context.agent.sessions() as session:
         try:
@@ -151,7 +167,7 @@ async def read_resume(context: ToolContext, args: ResumeArgs) -> Payload:
         "run_id": str(args.run_id),
         "version_id": str(loaded.version.resume_version_id),
         "version": loaded.version.version,
-        "content": loaded.content.model_dump(mode="json"),
+        "content": numbered_content(loaded.content),
     }
 
 

@@ -33,11 +33,21 @@ def _bullets(resume: ResumeContent) -> Iterator[Bullet]:
             yield from entry.bullets
 
 
+def bullet_positions(content: ResumeContent) -> dict[UUID, int]:
+    """每条条目在整份简历里的序号，从 1 数：按栏目、经历、条目的顺序。
+
+    授权规则里的「第 N 条」和 read_resume 返回的 bullet_no 都从这里取，两处必然一致。
+    """
+    return {
+        bullet.bullet_id: number for number, bullet in enumerate(_bullets(content), 1)
+    }
+
+
 def _target_is_unique(content: ResumeContent, body: str, bullet_id: UUID) -> bool:
-    bullets = list(_bullets(content))
+    positions = bullet_positions(content)
     matches = list(_ORDINAL.finditer(body))
     if not matches:
-        return len(bullets) == 1 and bullets[0].bullet_id == bullet_id
+        return len(positions) == 1 and bullet_id in positions
     if len(matches) != 1:
         return False
     position = _ordinal(matches[0][1])
@@ -47,11 +57,9 @@ def _target_is_unique(content: ResumeContent, body: str, bullet_id: UUID) -> boo
     names.extend(
         entry.heading for section in content.sections for entry in section.entries
     )
-    if len(bullets) > 1 and any(name and name in before for name in names):
+    if len(positions) > 1 and any(name and name in before for name in names):
         return False
-    return (
-        1 <= position <= len(bullets) and bullets[position - 1].bullet_id == bullet_id
-    )
+    return 1 <= position <= len(positions) and positions.get(bullet_id) == position
 
 
 def replacement_args(message: Message | None, args: EditResumeArgs) -> EditResumeArgs:
