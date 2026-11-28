@@ -150,3 +150,10 @@ def test_search_tool_and_prompt_cover_asking_about_earlier_conversations() -> No
     for text in (description, prompt):
         assert "以前聊过" in text
         assert "没搜过" in text
+
+
+def test_writing_preference_outside_the_options_is_not_mapped_to_a_nearby_one() -> None:
+    """来源：任务 AB 开发集 e8-dev-11。用户要「活泼」的语气（不在选项里），模型替用户
+    选了「平实」写进去。提示词要写明：说明可选的选项让用户定。
+    """
+    assert "不要替用户选" in load_prompt("agent").text
