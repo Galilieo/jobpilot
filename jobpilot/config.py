@@ -98,6 +98,9 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         env_prefix="JOBPILOT_",
         env_nested_delimiter="__",
+        # 环境变量只写用途的某一项时（如模型名），其余项保留该用途的默认值。
+        # 用途的默认值因此写成 default=ModelSettings(...)：default_factory 不参与合并。
+        nested_model_default_partial_update=True,
         extra="ignore",
         hide_input_in_errors=True,
     )
@@ -169,24 +172,18 @@ class Settings(BaseSettings):
         return model
 
     # 一份简历常拆出几十条事实，2048 容易截断输出，默认放宽到 8192。
-    extract_facts: ModelSettings = Field(
-        default_factory=lambda: ModelSettings(max_tokens=8192)
-    )
+    extract_facts: ModelSettings = Field(default=ModelSettings(max_tokens=8192))
     # 一份 JD 常有二三十条要求和职责，每条带原文片段，2048 不够。
-    parse_jd: ModelSettings = Field(
-        default_factory=lambda: ModelSettings(max_tokens=4096)
-    )
+    parse_jd: ModelSettings = Field(default=ModelSettings(max_tokens=4096))
     # 逐条返回要求 ID、引用事实 ID、原因与建议，十几到三十条要求会超过 2048。
-    match: ModelSettings = Field(default_factory=lambda: ModelSettings(max_tokens=4096))
+    match: ModelSettings = Field(default=ModelSettings(max_tokens=4096))
     plan: ModelSettings = Field(default_factory=ModelSettings)
     rewrite: ModelSettings = Field(default_factory=ModelSettings)
     edit_bullet: ModelSettings = Field(default_factory=ModelSettings)
     ground_check: ModelSettings = Field(default_factory=ModelSettings)
     order_ocr: ModelSettings = Field(default_factory=ModelSettings)
     agent: ModelSettings = Field(default_factory=ModelSettings)
-    compact: ModelSettings = Field(
-        default_factory=lambda: ModelSettings(max_tokens=4096)
-    )
+    compact: ModelSettings = Field(default=ModelSettings(max_tokens=4096))
     model_profiles: dict[str, ModelProfile] = Field(
         default_factory=default_model_profiles
     )
