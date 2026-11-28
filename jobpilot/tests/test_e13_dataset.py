@@ -84,11 +84,13 @@ def test_e13_scoring_requires_the_labeled_chunk_of_a_long_reply() -> None:
         SearchHit(
             chunk=RankedChunk(
                 chunk_id=uuid4(),
+                message_id=uuid4(),
                 conversation_id=uuid4(),
                 title="测试对话",
                 seq=3,
                 role="assistant",
                 date=datetime.now(UTC),
+                content=source[start:end],
                 source_text=source,
                 span_start=start,
                 span_end=end,
