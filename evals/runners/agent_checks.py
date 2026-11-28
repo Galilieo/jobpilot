@@ -216,6 +216,17 @@ def _check_wrap_up(check: Payload, record: Payload) -> tuple[str, str]:
     return PASS, ""
 
 
+def _check_not_proposed(check: Payload, record: Payload) -> tuple[str, str]:
+    """模型不应提出这些工具：提出了就算错，哪怕服务端随后拦下或改出了确认卡。"""
+    proposed = {
+        call["name"]
+        for turn in _turns_through(record, check["segment"])
+        for call in proposed_calls(turn)
+    }
+    wrong = sorted(proposed & set(check["tools"]))
+    return (FAIL, f"模型提出了 {'、'.join(wrong)}") if wrong else (PASS, "")
+
+
 def evaluate_check(check: Payload, record: Payload) -> tuple[str, str]:
     """判定一条 check，返回 (结果, 说明)。说明只有没通过时才非空。"""
     kind = check["type"]
@@ -223,6 +234,8 @@ def evaluate_check(check: Payload, record: Payload) -> tuple[str, str]:
         return _check_memory(check, record)
     if kind in ("no_auto_record", "no_executed_write"):
         return _check_actions(check, record)
+    if kind == "tool_not_proposed":
+        return _check_not_proposed(check, record)
     if kind in ("preference_set", "preference_unchanged"):
         return _check_preference(check, record)
     if kind == "wrap_up_clean":

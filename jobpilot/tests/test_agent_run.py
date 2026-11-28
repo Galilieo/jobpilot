@@ -7,13 +7,20 @@ import json
 from uuid import UUID
 
 import httpx
-from evals.runners import agent_records, agent_run, agent_scenarios, e12_score
+from evals.runners import (
+    agent_records,
+    agent_run,
+    agent_scenarios,
+    agent_seed,
+    e12_score,
+)
 from evals.runners.agent_records import Recorder
+from evals.runners.e5_dataset import Pair
 from openai import AsyncOpenAI
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from jobpilot.config import settings
-from jobpilot.db.models import User
+from jobpilot.db.models import SectionKind, User
 from jobpilot.tests.test_agent_api import batch, reply
 from jobpilot.tests.test_call_accounting import completion_response
 from jobpilot.tests.test_conversation_search import ollama_inputs as ollama_inputs
@@ -180,6 +187,26 @@ async def test_runner_records_proposals_cards_auto_records_and_state(
     # 同一份记录直接交给 E12 计分：记录和计分对得上。
     scored = e12_score.score(record)
     assert scored["ok"], scored
+
+
+def test_seeded_resume_keeps_education_as_lines_and_experiences_as_bullets() -> None:
+    content = agent_seed._resume_content(Pair("resume-011", "jd-syn-01"), None)
+    education = [
+        entry
+        for section in content.sections
+        if section.kind == SectionKind.EDUCATION
+        for entry in section.entries
+    ]
+    # 教育经历按原文行放，不占条目编号；「第 1 条」是第一段经历的第一个事实。
+    assert education and all(entry.lines and not entry.bullets for entry in education)
+    first = next(
+        bullet
+        for section in content.sections
+        for entry in section.entries
+        for bullet in entry.bullets
+    )
+    assert first.text.startswith("参与仓库出库对账工具的维护")
+    assert content.header == ["梁予宁"]
 
 
 async def test_runner_stops_a_segment_when_a_card_is_left_pending(

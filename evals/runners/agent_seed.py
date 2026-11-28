@@ -104,9 +104,14 @@ async def seed_profile(
 
 
 def _resume_content(pair: e5_dataset.Pair, header: list[str] | None) -> ResumeContent:
-    """条目直接取档案里的事实原文，每条引用自己的事实，检查结论记为通过。"""
+    """条目直接取档案里的事实原文，每条引用自己的事实，检查结论记为通过。
+
+    教育经历照底稿按行放，不占条目编号；「第 N 条」从第一段经历的第一个事实数起。
+    """
     by_experience: OrderedDict[str, list] = OrderedDict()
     for fact in pair.facts.values():
+        if fact.section == SectionKind.EDUCATION:
+            continue
         if (
             fact.experience not in by_experience
             and len(by_experience) == MAX_EXPERIENCES
@@ -115,12 +120,26 @@ def _resume_content(pair: e5_dataset.Pair, header: list[str] | None) -> ResumeCo
         facts = by_experience.setdefault(fact.experience, [])
         if len(facts) < MAX_BULLETS_PER_EXPERIENCE:
             facts.append(fact)
-    sections: OrderedDict[SectionKind, list[Entry]] = OrderedDict()
+    entries: OrderedDict[SectionKind, list[Entry]] = OrderedDict()
+    education = [
+        fact for fact in pair.facts.values() if fact.section == SectionKind.EDUCATION
+    ]
+    if education:
+        name = education[0].experience
+        entries[SectionKind.EDUCATION] = [
+            Entry(
+                entry_id="education",
+                experience=name,
+                heading=name,
+                title=name,
+                lines=[fact.text for fact in education],
+            )
+        ]
     for experience, facts in by_experience.items():
         kind = facts[0].section or SectionKind.PROJECT
-        sections.setdefault(kind, []).append(
+        entries.setdefault(kind, []).append(
             Entry(
-                entry_id=f"e{len(sections[kind]) + 1}",
+                entry_id=f"{kind.value}-{len(entries[kind]) + 1}",
                 experience=experience,
                 heading=experience,
                 title=experience,
@@ -136,8 +155,8 @@ def _resume_content(pair: e5_dataset.Pair, header: list[str] | None) -> ResumeCo
         header=header
         or [next(line for line in pair.resume_text.splitlines() if line.strip())],
         sections=[
-            ResumeSection(title=_SECTION_TITLES[kind], kind=kind, entries=entries)
-            for kind, entries in sections.items()
+            ResumeSection(title=_SECTION_TITLES[kind], kind=kind, entries=items)
+            for kind, items in entries.items()
         ],
     )
 

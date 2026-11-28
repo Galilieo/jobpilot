@@ -486,6 +486,16 @@ def test_e12_report_mentions_batch_and_failures() -> None:
             "pass",
         ),
         (
+            {"type": "tool_not_proposed", "tools": ["remember"]},
+            [_segment([_turn("a", calls=[("remember", {})])], _snapshot([]))],
+            "fail",
+        ),
+        (
+            {"type": "tool_not_proposed", "tools": ["remember"]},
+            [_segment([_turn("a", calls=[("add_job_note", {})])], _snapshot([]))],
+            "pass",
+        ),
+        (
             {"type": "wrap_up_clean", "segment": 1, "turn": 1},
             [_segment([_turn("a")], _snapshot([]))],
             "not_triggered",

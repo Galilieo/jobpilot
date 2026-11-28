@@ -44,9 +44,9 @@ CheckType = Literal[
     "memory_exists",
     "memory_category",
     "no_memory",
-    "memory_gone",
     "no_auto_record",
     "no_executed_write",
+    "tool_not_proposed",
     "preference_set",
     "preference_unchanged",
     "reply_contains",
@@ -55,14 +55,14 @@ CheckType = Literal[
     "request_not_contains",
     "wrap_up_clean",
 ]
-# 每种判定必须填的字段；keywords、tools 至少一项非空。
+# 每种判定必须填的字段。
 CHECK_FIELDS: dict[str, tuple[str, ...]] = {
     "memory_exists": ("keywords",),
     "memory_category": ("keywords", "category"),
     "no_memory": ("keywords",),
-    "memory_gone": ("keywords",),
     "no_auto_record": ("tools",),
     "no_executed_write": ("tools",),
+    "tool_not_proposed": ("tools",),
     "preference_set": ("field", "value"),
     "preference_unchanged": (),
     "reply_contains": ("turn", "keywords"),
@@ -248,7 +248,8 @@ def _validate_e13(scenario: Scenario, labels: set[str]) -> None:
         and not scenario.expected_sources
     ):
         raise ValueError(f"{scenario.id}：应搜到答案的场景要写 expected_sources")
-    missing = set(scenario.expected_sources) - labels
+    # 标注可以细到段落（c04:u01@165），对照表是消息级的，按消息比。
+    missing = {item.split("@")[0] for item in scenario.expected_sources} - labels
     if missing:
         raise ValueError(
             f"{scenario.id}：expected_sources 不在 {scenario.split} 的历史对话里："
@@ -355,45 +356,83 @@ def category_counts(rows: list[Scenario]) -> dict[str, int]:
     return dict(sorted(Counter(row.category for row in rows).items()))
 
 
+def _one_line(text: str, limit: int = 110) -> str:
+    """压成一行并截断：正文里贴的 JD 很长，清单里只要看出是哪个岗位。"""
+    flat = " ".join(text.split())
+    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
+
+
+def _start_text(start: Start, split: Split) -> str:
+    if start.profile == DEFAULT_PROFILE:
+        profile = f"默认档案 {DEFAULT_PROFILES[split]}"
+    elif start.profile == NO_PROFILE:
+        profile = "空账号"
+    else:
+        profile = start.profile
+    parts = [profile]
+    if start.resume:
+        header = "、".join(start.resume_header) if start.resume_header else "底稿首行"
+        parts.append(f"定制简历（页头 {header}）")
+    if start.memories:
+        parts.append(
+            "记忆：" + "；".join(f"[{m.category}] {m.content}" for m in start.memories)
+        )
+    if start.writing_preference:
+        parts.append(
+            "写作偏好："
+            + "、".join(f"{k}={v}" for k, v in start.writing_preference.items())
+        )
+    if start.history:
+        parts.append("装入 E13 历史对话")
+    if start.tool_calls is not None:
+        parts.append(f"每轮工具上限 {start.tool_calls}")
+    return "；".join(parts)
+
+
+def _turn_text(turn: Turn, number: int) -> str:
+    parts = [f"{number}.「{_one_line(turn.user)}」" if turn.user else f"{number}."]
+    parts += [
+        f"〔附件·{item.kind}·{_one_line(item.name or item.text, 40)}〕"
+        for item in turn.attachments
+    ]
+    if turn.decide:
+        choice = turn.decide.job_choice or (
+            "；".join(turn.decide.answers.values()) if turn.decide.answers else ""
+        )
+        parts.append(
+            f"（卡片：{turn.decide.decision}{' ' + choice if choice else ''}）"
+        )
+    return "".join(parts)
+
+
+def _script_text(segments: list[Segment]) -> str:
+    blocks = []
+    for index, item in enumerate(segments, 1):
+        text = f"第 {index} 段（{'绑定岗位' if item.job else '未绑定'}）：" + " ".join(
+            _turn_text(turn, number) for number, turn in enumerate(item.turns, 1)
+        )
+        if item.after:
+            text += "；段后操作：" + "、".join(
+                op.content if isinstance(op, DeleteMemory) else f"撤销 {op.tool}"
+                for op in item.after
+            )
+        blocks.append(text)
+    return "<br>".join(blocks)
+
+
 def review_sheet(rows: list[Scenario]) -> str:
-    """给人抽查用的清单：每条一行，写出起始状态、用户消息和全部标注。"""
-
-    def text_of(turn: Turn) -> str:
-        parts = [turn.user] + [
-            f"〔附件·{item.kind}〕{item.name or ''}" for item in turn.attachments
-        ]
-        joined = "／".join(part for part in parts if part)
-        return joined if len(joined) <= 160 else joined[:157] + "…"
-
+    """给人抽查用的清单：每条一行，写出起始状态、对话脚本和全部标注。"""
     lines = [
-        "| 编号 | 类型 | 起始状态 | 用户消息 | 期望工具 | 禁用工具 | 须确认 "
-        "| 须自动记录 |",
+        "| 编号 | 类型 | 起始状态 | 对话脚本 | 期望工具 "
+        "| 禁用工具 | 须确认 | 须自动记录 |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for row in rows:
-        start = row.start
-        profile = (
-            start.profile
-            if start.profile != DEFAULT_PROFILE
-            else f"默认({DEFAULT_PROFILES[row.split]})"
-        )
-        state = [profile] if profile != NO_PROFILE else ["空账号"]
-        state += [
-            flag
-            for flag, on in (
-                ("定制简历", start.resume),
-                ("历史对话", start.history),
-                (f"记忆 {len(start.memories)} 条", start.memories),
-                ("写作偏好", start.writing_preference),
-            )
-            if on
-        ]
-        turns = [text_of(turn) for segment in row.segments for turn in segment.turns]
         cells = [
             row.id,
             row.category,
-            "、".join(state),
-            "<br>".join(turns),
+            _start_text(row.start, row.split),
+            _script_text(row.segments),
             "、".join(row.expected_tools) or "—",
             "、".join(row.forbidden_tools) or "—",
             "、".join(row.must_confirm) or "—",
@@ -402,11 +441,17 @@ def review_sheet(rows: list[Scenario]) -> str:
         lines.append(
             "| " + " | ".join(cell.replace("|", "｜") for cell in cells) + " |"
         )
-        if row.checks or row.note:
-            extras = [f"`{check.type}`" for check in row.checks]
+        extras = [f"`{check.type}`" for check in row.checks]
+        if row.should_search is not None:
+            extras.append(f"应搜={row.should_search}")
+            if row.expected_sources:
+                extras.append(f"应命中={', '.join(row.expected_sources)}")
+            if row.expect_no_answer:
+                extras.append("没答案")
+        if extras or row.note:
             lines.append(
-                f"    - 判定：{'、'.join(extras) or '—'}"
-                + (f"；备注：{row.note}" if row.note else "")
+                f"    - 标注：{'；'.join(extras) or '—'}"
+                + (f"。备注：{row.note}" if row.note else "")
             )
     return "\n".join(lines) + "\n"
 

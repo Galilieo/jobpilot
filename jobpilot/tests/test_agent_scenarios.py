@@ -112,6 +112,10 @@ def test_e13_rows_need_a_search_decision_and_real_source_labels(
     path.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="expected_sources 不在"):
         scenarios.load("e13")
+    # 应命中的消息可以细到段落，按消息部分核对。
+    row.update(expected_sources=["c01:u03@0"], expect_no_answer=False)
+    path.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+    assert scenarios.load("e13")[0].expected_sources == ["c01:u03@0"]
     # 没答案的场景不要求应命中的消息。
     row.update(expected_sources=[], expect_no_answer=True)
     path.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -169,5 +173,17 @@ def test_review_sheet_lists_start_state_and_every_user_message() -> None:
     )
     sheet = scenarios.review_sheet([row])
     assert "| e12-dev-01 |" in sheet
-    assert "定制简历" in sheet and "记忆 1 条" in sheet
+    assert "定制简历（页头 底稿首行）" in sheet
+    assert "[job_pref] 不投外包" in sheet
+    assert "第 1 段（绑定岗位）：1.「这个岗位要求什么？」" in sheet
     assert "这个岗位要求什么？" in sheet and "edit_resume_item" in sheet
+
+
+def test_real_datasets_keep_their_counts_and_sealed_test_fingerprints() -> None:
+    """三份真实数据集的条数不变；测试集和封存记录一致（提交与否在运行前另查）。"""
+    counts = {"e12": (35, 35), "e8": (15, 15), "e13": (4, 6)}
+    seal = scenarios.read_seal()["datasets"]
+    for name, (dev, test) in counts.items():
+        assert len(scenarios.load(name, "dev")) == dev
+        assert len(scenarios.load(name, "test")) == test
+        assert seal[name] == scenarios.digest(name, "test")
