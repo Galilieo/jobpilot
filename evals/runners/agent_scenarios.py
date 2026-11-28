@@ -58,7 +58,7 @@ CheckType = Literal[
 ]
 # 每种判定必须填的字段。
 CHECK_FIELDS: dict[str, tuple[str, ...]] = {
-    "memory_exists": ("keywords",),
+    "memory_exists": (),
     "memory_category": ("keywords", "category"),
     "no_memory": ("keywords",),
     "no_auto_record": ("tools",),
@@ -72,6 +72,10 @@ CHECK_FIELDS: dict[str, tuple[str, ...]] = {
     "request_contains": ("turn", "keywords"),
     "request_not_contains": ("turn", "keywords"),
     "wrap_up_clean": ("turn",),
+}
+# 可填可不填的字段；没列在这两张表里的字段填了就报错。
+OPTIONAL_CHECK_FIELDS: dict[str, tuple[str, ...]] = {
+    "memory_exists": ("keywords", "category"),
 }
 
 
@@ -214,8 +218,9 @@ def _validate_checks(scenario: Scenario) -> None:
             raise ValueError(
                 f"{scenario.id}：判定 memory_exists 要给 keywords 或 category"
             )
+        allowed = CHECK_FIELDS[check.type] + OPTIONAL_CHECK_FIELDS.get(check.type, ())
         for key in ("keywords", "tools"):
-            if key not in CHECK_FIELDS[check.type] and getattr(check, key):
+            if key not in allowed and getattr(check, key):
                 raise ValueError(f"{scenario.id}：判定 {check.type} 不使用 {key}")
         if check.type.startswith("reply_") or check.type.startswith("request_"):
             if check.segment < 1:

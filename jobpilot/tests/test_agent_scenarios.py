@@ -70,6 +70,7 @@ def test_valid_rows_load_and_digest_follows_the_content(
         ({"start": {"profile": "resume-006__jd-syn-01"}}, "不属于 dev 分组"),
         ({"start": {"writing_preference": {"tone": "华丽"}}}, "没有选项"),
         ({"checks": [{"type": "no_memory"}]}, "缺少 keywords"),
+        ({"checks": [{"type": "memory_exists"}]}, "要给 keywords 或 category"),
         (
             {"checks": [{"type": "reply_not_contains", "keywords": ["时间冲突"]}]},
             "缺少 turn",
@@ -82,6 +83,18 @@ def test_bad_annotations_are_rejected_before_any_model_call(
     _dataset(tmp_path, monkeypatch, [_row(**changes)])
     with pytest.raises(ValueError, match=message):
         scenarios.load("e12")
+
+
+def test_memory_exists_takes_either_keywords_or_a_category(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for check in ({"keywords": ["外包"]}, {"category": "agent_rule"}):
+        _dataset(
+            tmp_path,
+            monkeypatch,
+            [_row(checks=[{"type": "memory_exists", **check}])],
+        )
+        assert len(scenarios.load("e12", "dev")) == 1
 
 
 def test_duplicate_ids_are_rejected(
