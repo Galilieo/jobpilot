@@ -49,7 +49,7 @@ from jobpilot.services.memories import (
     restore_memory,
     save_memory,
 )
-from jobpilot.services.memory_scope import SCOPE_WARNING, targets_single_job
+from jobpilot.services.memory_scope import SCOPE_RULES
 from jobpilot.services.text_clauses import contains_complete_sentence
 from jobpilot.services.writing_preferences import (
     WritingPreferences,
@@ -245,8 +245,11 @@ async def prepare_memory(
             card = await _prepare_card_args(session, agent.user_id, args, message)
     except MemoryError as error:
         return _memory_error_payload(error)
-    if not isinstance(args, ForgetArgs) and targets_single_job(args.quote):
-        card["scope_warning"] = SCOPE_WARNING
+    # 和图路由共用同一份范围规则：哪条规则命中，卡上就提示哪条原因。
+    if not isinstance(args, ForgetArgs):
+        for rule, warning in SCOPE_RULES:
+            if rule(args.quote):
+                card["scope_warning"] = warning
     return card
 
 

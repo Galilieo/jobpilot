@@ -1,5 +1,6 @@
 """用 LangGraph 分离模型、工具提议、等待决定和执行节点。"""
 
+from collections.abc import Callable
 from json import dumps, loads
 from uuid import UUID
 
@@ -83,7 +84,7 @@ from jobpilot.services.llm_gateway import (
     request_completion,
 )
 from jobpilot.services.matching import MatchValidationError
-from jobpilot.services.memory_scope import targets_single_job
+from jobpilot.services.memory_scope import SCOPE_RULES
 from jobpilot.services.prompts import load_prompt
 from jobpilot.services.request_window import InputTokenHistory, estimate_request_tokens
 from jobpilot.services.resume_versions import ResumeNotFoundError
@@ -353,16 +354,17 @@ def _needs_memory_confirmation(state: AgentState, call: ToolCall) -> bool:
         not state.get("input_clean", False)
         or state.get("external_context_read", False)
         or state.get("message_used_as_jd", False)
-        or _quote_targets_single_job(call)
+        or any(_quote_matches(call, rule) for rule, _ in SCOPE_RULES)
     )
 
 
-def _quote_targets_single_job(call: ToolCall) -> bool:
+def _quote_matches(call: ToolCall, rule: Callable[[str], bool]) -> bool:
+    """按范围规则判断这次记忆写入的原话；参数读不出来时不算命中。"""
     try:
         quote = loads(call["arguments"]).get("quote")
     except (ValueError, AttributeError):
         return False
-    return isinstance(quote, str) and targets_single_job(quote)
+    return isinstance(quote, str) and rule(quote)
 
 
 def _select_tool(state: AgentState) -> AgentState:

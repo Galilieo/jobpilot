@@ -571,3 +571,24 @@ async def test_quote_about_a_single_job_needs_card_with_scope_warning(
     assert card["tool"] == "remember"
     assert card["args"]["scope_warning"]
     assert await entries(async_client) == []
+
+
+async def test_quote_about_preferred_cities_needs_card_with_scope_warning(
+    async_client: httpx.AsyncClient,
+):
+    # 「我只看上海」说的是意向城市，属于求职条件：不自动记成长期偏好，出卡并提示。
+    # 来源：任务 AB 开发集 e8-dev-06。
+    await sign_in(async_client)
+    path = await conversation(async_client)
+    quote = "我只看上海的岗位。"
+
+    def respond(request: httpx.Request):
+        messages = loads(request.content)["messages"]
+        return reply() if messages[-1]["role"] == "tool" else batch(remember(quote))
+
+    async with fake_upstream(respond) as fake:
+        app.dependency_overrides[get_model_client] = lambda: fake
+        card = card_of(await send(async_client, path, quote))
+    assert card["tool"] == "remember"
+    assert "求职条件" in card["args"]["scope_warning"]
+    assert await entries(async_client) == []
