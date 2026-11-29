@@ -34,7 +34,6 @@ from jobpilot.db.models import (
     EducationStatus,
     FactDraft,
     FactKind,
-    Message,
     MessageRole,
     Responsibility,
     ResumeDocument,
@@ -306,9 +305,12 @@ def _subject(args: EditFactDraftArgs) -> str:
 
 
 def _needs_quote(args: EditFactDraftArgs) -> bool:
-    # 只有往草稿里加内容、改写正文时要原话；确认、删除、改类型不动内容。
     return args.operation == "add" or (
-        args.operation == "edit" and args.text is not None
+        args.operation == "edit"
+        and (
+            args.text is not None
+            or (args.responsibility is not None and args.quote is not None)
+        )
     )
 
 
@@ -338,8 +340,8 @@ async def _apply_edit(
     # 所以统一在这里查。
     draft = await drafts.require_revision(session, user_id, args.expected_revision)
     snapshot = snapshot_of(draft)
-    message = await _quote_message(session, context, args, run.run_id)
-    result = await _operate(session, context, args, message)
+    await _validate_fact_quote(session, context, args)
+    result = await _operate(session, context, args)
     revision = await drafts.read_revision(session, user_id)
     action = await propose_action(
         session, run, call["name"], call["key"], args.model_dump(mode="json")
@@ -369,81 +371,34 @@ async def _apply_edit(
     return action.result_json
 
 
-async def _quote_message(
-    session: AsyncSession,
-    context: ToolContext,
-    args: EditFactDraftArgs,
-    run_id: UUID,
-) -> Message | None:
-    """新增或改写正文时核对原话；其余操作不看原话。"""
+async def _validate_fact_quote(
+    session: AsyncSession, context: ToolContext, args: EditFactDraftArgs
+) -> None:
+    """核对新增、改写或修改职责时用到的正文引文。"""
     if not _needs_quote(args):
-        return None
+        return
     # 原话只认本轮正文：附件可能是 JD，JD 里的要求不能变成用户的经历。
     if context.message_used_as_jd:
         raise ToolError("本轮正文已经当作 JD 解析过，不能作为事实的依据", 422)
-    message = await agent_input(context.agent.user_id, session, run_id)
+    message = await agent_input(context.agent.user_id, session, context.agent.run_id)
     if (
         message is None
         or args.quote is None
         or not requested_this_turn(message, args.quote)
     ):
-        raise ToolError(
-            "新增或改写事实必须带 quote，逐字引用本轮用户正文里说出这件事的原话", 422
-        )
-    return message
+        raise ToolError("新增或改写事实必须带 quote，逐字引用本轮用户正文里的原话", 422)
 
 
 async def _operate(
     session: AsyncSession,
     context: ToolContext,
     args: EditFactDraftArgs,
-    message: Message | None,
 ) -> Payload:
     """按操作调用草稿服务里对应的函数，校验都在那些函数和输入模型里。"""
     db, user_id, revision = session, context.agent.user_id, args.expected_revision
     match args.operation:
-        case "add":
-            assert message is not None
-            fact = _validated(
-                NewFact,
-                {
-                    "experience": args.experience,
-                    "kind": args.kind,
-                    "responsibility": args.responsibility,
-                    "text": args.text,
-                },
-                "新增事实需要 experience、kind、responsibility、text",
-            )
-            item = await drafts.add_user_fact(
-                db,
-                user_id,
-                experience=fact.experience,
-                kind=fact.kind,
-                responsibility=fact.responsibility,
-                text=fact.text,
-            )
-            return _fact_result("add", item)
-        case "edit":
-            lineage_id = _required(
-                args.lineage_id, "edit 需要事实条目的 ID（lineage_id）"
-            )
-            item = await drafts.edit_fact(
-                db,
-                user_id,
-                lineage_id,
-                FactChanges(
-                    text=args.text,
-                    kind=args.kind,
-                    responsibility=args.responsibility,
-                    confirmed=args.confirmed,
-                ),
-                expected_revision=revision,
-            )
-            return {
-                **_fact_result("edit", item),
-                "fact_status": item.status,
-                "review_reasons": item.review_reasons,
-            }
+        case "add" | "edit":
+            return await _write_fact(session, args, user_id, revision)
         case "delete":
             lineage_id = _required(
                 args.lineage_id, "delete 需要事实条目的 ID（lineage_id）"
@@ -538,12 +493,60 @@ def _required(value: Any, hint: str) -> Any:
     return value
 
 
+async def _write_fact(
+    session: AsyncSession, args: EditFactDraftArgs, user_id: UUID, revision: int
+) -> Payload:
+    """新增或编辑单条事实，职责优先采用已核对的用户原话。"""
+    stated = _responsibility_in(args.quote) if args.quote else None
+    if args.operation == "add":
+        fact = _validated(
+            NewFact,
+            {
+                "experience": args.experience,
+                "kind": args.kind,
+                "responsibility": stated or args.responsibility,
+                "text": args.text,
+            },
+            "新增事实需要 experience、kind、responsibility、text",
+        )
+        item = await drafts.add_user_fact(
+            session,
+            user_id,
+            experience=fact.experience,
+            kind=fact.kind,
+            responsibility=fact.responsibility,
+            text=fact.text,
+            require_responsibility_review=stated is None,
+        )
+    else:
+        lineage_id = _required(args.lineage_id, "edit 需要事实条目的 ID（lineage_id）")
+        item = await drafts.edit_fact(
+            session,
+            user_id,
+            lineage_id,
+            FactChanges(
+                text=args.text,
+                kind=args.kind,
+                responsibility=(stated or args.responsibility)
+                if args.responsibility is not None
+                else None,
+                confirmed=args.confirmed,
+            ),
+            expected_revision=revision,
+            require_responsibility_review=args.responsibility is not None
+            and stated is None,
+        )
+    return _fact_result(args.operation, item)
+
+
 def _fact_result(operation: str, item: DraftItem) -> Payload:
     return {
         "operation": operation,
         "lineage_id": str(item.lineage_id),
         "experience": item.experience,
         "text": item.text,
+        "fact_status": item.status,
+        "review_reasons": item.review_reasons,
     }
 
 

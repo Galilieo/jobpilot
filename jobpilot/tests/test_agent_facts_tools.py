@@ -739,6 +739,95 @@ async def test_responsibility_from_the_current_message(
         assert after["revision"] == 2
 
 
+@pytest.mark.parametrize(
+    ("quote", "expected_role", "expected_reasons"),
+    [
+        ("我还写了运单状态变更的消息通知", "lead", ["responsibility_unsupported"]),
+        ("我负责写了消息通知", "own", []),
+        ("我负责写通知，也参与了联调", "lead", ["responsibility_unsupported"]),
+    ],
+)
+async def test_added_fact_responsibility_is_grounded_or_requires_review(
+    async_client: httpx.AsyncClient,
+    quote: str,
+    expected_role: str,
+    expected_reasons: list[str],
+) -> None:
+    path = await start(async_client)
+    text = "写了消息通知"
+    upstream = Upstream(
+        [
+            [("edit_fact_draft", {**FABRICATED, "text": text, "quote": quote})],
+            [("publish_facts", {"expected_revision": 1})],
+            "已发布。",
+        ]
+    )
+
+    async def work() -> None:
+        sent = await send(async_client, path, f"{quote}。保存后发布。")
+        (item,) = (await library(async_client))["draft"]["items"]
+        assert item["responsibility"] == expected_role
+        assert item["status"] == ("pending" if expected_reasons else "confirmed")
+        card = card_of(sent)
+        entry = entry_of(card, text)
+        assert entry["review_reasons"] == expected_reasons
+        assert entry["default_checked"] is (not expected_reasons)
+        assert entry["selectable"] is True
+        await decide(
+            async_client,
+            path,
+            card,
+            {"decision": "confirm", "item_ids": [entry["lineage_id"]]},
+        )
+
+    await run_with(async_client, upstream, work)
+    assert await published_texts(async_client) == [text]
+
+
+@pytest.mark.parametrize(
+    ("quote", "expected_role", "expected_status"),
+    [(None, "lead", "pending"), ("我负责这个功能", "own", "confirmed")],
+)
+async def test_edited_fact_responsibility_is_grounded_or_requires_review(
+    async_client: httpx.AsyncClient,
+    quote: str | None,
+    expected_role: str,
+    expected_status: str,
+) -> None:
+    path = await start(async_client)
+    added = await async_client.post(
+        "/api/facts",
+        json={
+            "experience": EXPERIENCE,
+            "kind": "action",
+            "responsibility": "participate",
+            "text": "写了消息通知",
+        },
+    )
+    assert added.status_code == 201, added.text
+    item = added.json()
+    assert item["status"] == "confirmed" and item["review_reasons"] == []
+    edit = {
+        "operation": "edit",
+        "lineage_id": item["lineage_id"],
+        "responsibility": "lead",
+        "confirmed": True,
+        "expected_revision": item["revision"],
+        **({"quote": quote} if quote is not None else {}),
+    }
+    upstream = Upstream([[("edit_fact_draft", edit)], "已更新。"])
+    await run_with(
+        async_client, upstream, lambda: send(async_client, path, quote or "改一下职责")
+    )
+
+    (updated,) = (await library(async_client))["draft"]["items"]
+    assert updated["responsibility"] == expected_role
+    assert updated["status"] == expected_status
+    assert updated["review_reasons"] == (
+        ["responsibility_unsupported"] if quote is None else []
+    )
+
+
 # ---------- 发布卡的校验与撤销 ----------
 
 

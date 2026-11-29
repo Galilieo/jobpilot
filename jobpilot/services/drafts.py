@@ -791,18 +791,26 @@ async def add_user_fact(
     kind: FactKind,
     responsibility: Responsibility,
     text: str,
+    require_responsibility_review: bool = False,
 ) -> DraftItem:
-    """用户补充的事实就是用户自己的说法，直接算已确认。"""
+    """保存用户补充的事实；由 Agent 推断的职责要等用户核对。"""
     draft = await lock_draft(db, user_id)
     item = DraftItem(
         lineage_id=uuid4(),
-        status=ItemStatus.CONFIRMED,
+        status=ItemStatus.PENDING
+        if require_responsibility_review
+        else ItemStatus.CONFIRMED,
         experience=experience,
         kind=kind,
         responsibility=responsibility,
         text=text,
         has_number=contains_number(text),
         source=FactSource.USER,
+        review_reasons=(
+            [ReviewReason.RESPONSIBILITY_UNSUPPORTED]
+            if require_responsibility_review
+            else []
+        ),
     )
     save_items(draft, [*items_of(draft), item])
     return item
@@ -815,6 +823,7 @@ async def edit_fact(
     changes: FactChanges,
     *,
     expected_revision: int | None = None,
+    require_responsibility_review: bool = False,
 ) -> DraftItem:
     """修改或确认一条事实。改已发布的事实时，先把它复制进草稿。"""
     draft = await lock_draft(db, user_id)
@@ -830,13 +839,17 @@ async def edit_fact(
     if item.status is ItemStatus.DELETED:
         item.status = ItemStatus.PENDING  # 修改一条待删除的事实，视为撤销删除
 
-    _apply_changes(item, changes)
+    _apply_changes(
+        item, changes, require_responsibility_review=require_responsibility_review
+    )
     save_items(draft, items)
     return item
 
 
-def _apply_changes(item: DraftItem, changes: FactChanges) -> None:
-    """改文字后原文出处失效；用户修改职责后去掉职责类核对原因。"""
+def _apply_changes(
+    item: DraftItem, changes: FactChanges, *, require_responsibility_review: bool
+) -> None:
+    """更新原文出处和核对原因；模型推断的职责强制待确认。"""
     if changes.text is not None and changes.text != item.text:
         item.text = changes.text
         item.has_number = contains_number(changes.text)
@@ -854,7 +867,10 @@ def _apply_changes(item: DraftItem, changes: FactChanges) -> None:
             for reason in item.review_reasons
             if reason not in _RESPONSIBILITY_REASONS
         ]
-    if changes.confirmed is not None:
+    if require_responsibility_review:
+        item.review_reasons.append(ReviewReason.RESPONSIBILITY_UNSUPPORTED)
+        item.status = ItemStatus.PENDING
+    elif changes.confirmed is not None:
         if changes.confirmed and item.blocked:
             raise CannotConfirmError(item.lineage_id)
         item.status = ItemStatus.CONFIRMED if changes.confirmed else ItemStatus.PENDING
