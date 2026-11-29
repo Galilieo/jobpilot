@@ -11,15 +11,7 @@
 
 通过对话提供简历和岗位 JD，帮正在找技术类实习的学生走完从拆解经历到跟踪投递的全流程。每条改写都必须引用用户确认过的「经历事实」，并经过三层依据检查（结构与出处校验、数字/实体/角色/程度程序规则检查、独立模型语义支持检查），不通过就有限修订或回退到事实原文，不在成品里凭空编造经历。
 
-```mermaid
-flowchart LR
-  A["上传简历 (PDF / DOCX / 图片 OCR / 文本)"] --> B["拆解并逐条确认经历事实"]
-  B --> C["在对话中粘贴或上传 JD"]
-  C --> D["匹配报告 (覆盖 / 表达缺口 / 缺失)"]
-  D --> E["定制改写与三层依据检查"]
-  E --> F["内嵌编辑、依据追溯与导出 (HTML / PDF / DOCX / MD)"]
-  F --> G["记录投递与阶段追踪 (含冻结快照)"]
-```
+[![JobPilot 使用流程，从导入简历、核对事实到定制改写、导出和记录投递](docs/images/jobpilot-workflow.svg)](docs/images/jobpilot-workflow.svg)
 
 ## 为什么不用通用 Agent
 
@@ -66,22 +58,7 @@ flowchart LR
 
 ## 架构与关键设计
 
-```mermaid
-flowchart TD
-  Web["前端 (React + Vite + Ant Design / X)"] --> API["FastAPI 接口与认证隔离层"]
-  API --> Agent["LangGraph 对话 Agent (读取 / 生成 / 写入确认 / 提问)"]
-  Agent --> Tailor["LangGraph 改写流程 (匹配 -> 规划 -> 改写 -> 三层依据检查)"]
-  API --> Tailor
-  Agent --> Gateway["自写模型网关 (PII 脱敏 / 预算检查 / 重试 / 调用账本)"]
-  Tailor --> Gateway
-  Gateway --> LLM["DeepSeek API (OpenAI 兼容)"]
-  API --> DB["PostgreSQL + pgvector (业务表 / 只追加事实 / LangGraph 检查点)"]
-  Agent --> DB
-  Tailor --> DB
-  Agent --> Search["跨对话检索 (向量优先 / 全文降级 / 消息级来源)"]
-  Search --> DB
-  Search --> Embed["本机 Ollama (bge-m3 Embedding)"]
-```
+[![JobPilot 系统架构，展示对话、改写、模型网关和跨对话检索的调用路径](docs/images/jobpilot-architecture.svg)](docs/images/jobpilot-architecture.svg)
 
 - **正式写入经确认**：发布事实库、切换当前岗位、编辑简历、修改或删除岗位，以及新增、修改或删除投递时，LangGraph 用 `interrupt()` 暂停并保存确认卡，用户同意后执行。支持撤销的操作保留撤销记录，删除岗位或投递的卡片会标明不可撤销。读取、生成、可撤销的草稿编辑和低风险偏好记录可自动执行。
 - **事实库只追加**：已发布的 `fact`、`fact_set_criterion`、`fact_set_education` 由数据库触发器拒绝 `UPDATE`，每次修订发布生成新版本并保留 `lineage_id` 谱系，历史匹配与改写结果始终可回溯。
@@ -207,7 +184,7 @@ pnpm --dir web build
 ├── jobpilot/     # 求职助手后端，独立 uv 项目
 ├── web/          # 求职助手前端，独立 pnpm 项目
 ├── evals/        # 离线评测集、运行与计分脚本、评测报告
-├── docs/images/  # README 合成数据功能截图
+├── docs/images/  # README 图表与合成数据功能截图
 ├── docker/       # 本地数据库初始化脚本（配合 compose.yaml）
 ├── scripts/      # 本地一键启动脚本 dev.sh
 ├── notes/
