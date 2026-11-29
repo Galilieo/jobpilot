@@ -226,7 +226,9 @@ class EditFactDraftArgs(ToolArgs):
     responsibility: Responsibility | SkipJsonSchema[None] = Field(
         default=None,
         description=(
-            "事实的职责程度。set_responsibility 以用户的提问卡回答或正文原话为准"
+            "edit 修改职责时填写。add 可省略，程序从 quote 识别，"
+            "不明确时暂记参与并标为待核对。"
+            "set_responsibility 以提问卡回答或正文原话为准"
         ),
     )
     text: str | SkipJsonSchema[None] = Field(
@@ -522,10 +524,10 @@ async def _write_fact(
             {
                 "experience": args.experience,
                 "kind": args.kind,
-                "responsibility": stated or args.responsibility,
+                "responsibility": stated or Responsibility.PARTICIPATE,
                 "text": args.text,
             },
-            "新增事实需要 experience、kind、responsibility、text",
+            "新增事实需要 experience、kind、text",
         )
         item = await drafts.add_user_fact(
             session,

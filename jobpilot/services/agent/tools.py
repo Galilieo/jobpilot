@@ -376,6 +376,7 @@ TOOLS = {
             "expected_revision 取 read_fact_draft 的 "
             "revision。add 和改写正文必须带 quote，逐字引用本轮用户原话，"
             "附件里的文字不算；"
+            "add 无需填写 responsibility，职责不明确时直接存为待核对；"
             "set_responsibility 采用用户在本轮提问卡上的明确回答，"
             "或用 quote 逐字引用本轮正文里的职责回答。"
             "用户说起自己的经历、求职条件（到岗天数、实习时长、最早到岗、目标方向、意向城市）"
@@ -390,7 +391,7 @@ TOOLS = {
             "把事实库草稿发布成新版本，须用户确认。卡片按经历列出这次要生效的新增、修改、删除，"
             "带核对原因的条目由用户逐条勾选；"
             "expected_revision 取 read_fact_draft 的 revision。"
-            "用户要发布、让改动生效，或导入并核对完之后调用",
+            "仅在用户要求发布或让改动生效时调用",
             PublishFactsArgs,
             prepare_publish,
             undoable=True,

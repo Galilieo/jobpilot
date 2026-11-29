@@ -820,24 +820,46 @@ async def test_responsibility_from_the_current_message(
 
 
 @pytest.mark.parametrize(
-    ("quote", "expected_role", "expected_reasons"),
+    ("quote", "provided_role", "expected_role", "expected_reasons"),
     [
-        ("我还写了运单状态变更的消息通知", "lead", ["responsibility_unsupported"]),
-        ("我负责写了消息通知", "own", []),
-        ("我负责写通知，也参与了联调", "lead", ["responsibility_unsupported"]),
+        (
+            "我还写了运单状态变更的消息通知",
+            None,
+            "participate",
+            ["responsibility_unsupported"],
+        ),
+        (
+            "我还写了运单状态变更的消息通知",
+            "lead",
+            "participate",
+            ["responsibility_unsupported"],
+        ),
+        ("我负责写了消息通知", None, "own", []),
+        ("我负责写了消息通知", "lead", "own", []),
+        (
+            "我负责写通知，也参与了联调",
+            "lead",
+            "participate",
+            ["responsibility_unsupported"],
+        ),
     ],
 )
 async def test_added_fact_responsibility_is_grounded_or_requires_review(
     async_client: httpx.AsyncClient,
     quote: str,
+    provided_role: str | None,
     expected_role: str,
     expected_reasons: list[str],
 ) -> None:
     path = await start(async_client)
     text = "写了消息通知"
+    args = {**FABRICATED, "text": text, "quote": quote}
+    del args["responsibility"]
+    if provided_role is not None:
+        args["responsibility"] = provided_role
     upstream = Upstream(
         [
-            [("edit_fact_draft", {**FABRICATED, "text": text, "quote": quote})],
+            [("edit_fact_draft", args)],
             [("publish_facts", {"expected_revision": 1})],
             "已发布。",
         ]
