@@ -97,6 +97,18 @@ async def test_job_field_update_waits_shows_before_and_after_and_undoes(
     assert undo.status_code == 200, undo.text
     assert await _fields(async_client, job_id) == before
 
+    # 下一轮的历史里，这次修改标着已撤销：模型不能再当用户还要上海。
+    later = Upstream(["好的。"])
+    await run_with(async_client, later, lambda: send(async_client, path, "现在呢？"))
+    past = [
+        item["content"]
+        for item in later.requests[0]
+        if item["role"] == "assistant"
+        and '"tool":"update_job_fields"' in item["content"]
+    ]
+    # 两步：执行了又撤销的那次，和没出卡的那次（不该带标记）。
+    assert ['"undone":true' in content for content in past] == [True, False]
+
 
 async def test_job_field_update_undo_refuses_after_a_manual_edit(
     async_client: httpx.AsyncClient, presented_resume: Presented
@@ -194,8 +206,11 @@ async def test_delete_job_card_counts_what_disappears_and_cannot_be_undone(
 
         sent = await decide(async_client, path, card, {"decision": "confirm"})
         assert done_of(sent)["status"] == "succeeded"
-        # 只给程序用的内部字段不回给模型。
-        assert "_deleted_runs" not in upstream.results["delete_job"][0]
+        # 回给模型的结果写明用户已确认、已执行；只给程序用的内部字段不回给模型。
+        assert upstream.results["delete_job"][0] == {
+            "job_id": job_id,
+            "decision": "confirmed",
+        }
         return card["action_id"]
 
     action_id = await run_with(async_client, upstream, work)
@@ -220,6 +235,7 @@ async def test_rejected_delete_keeps_the_job(
         sent = await send(async_client, path, "删掉这个岗位。")
         sent = await decide(async_client, path, card_of(sent), {"decision": "reject"})
         assert done_of(sent)["status"] == "succeeded"
+        assert upstream.results["delete_job"][0] == {"decision": "rejected"}
 
     await run_with(async_client, upstream, work)
     assert (await async_client.get(_job_path(job_id))).status_code == 200

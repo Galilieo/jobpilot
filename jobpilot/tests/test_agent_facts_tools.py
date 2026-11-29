@@ -115,13 +115,14 @@ def _tool_json(content: str) -> dict:
 class Upstream:
     """按顺序回放 Agent 的每一步；业务子调用按数据标签返回固定输出。
 
-    results 按工具名记下回给模型的工具结果。
+    results 按工具名记下回给模型的工具结果，requests 记下每次 Agent 请求的消息列表。
     步骤用完还被调用就报错，说明 Agent 多走了步。
     """
 
     def __init__(self, steps: list) -> None:
         self.steps = list(steps)
         self.results: dict[str, list[dict]] = {}
+        self.requests: list[list[dict]] = []
         self.names: dict[str, str] = {}
         self.seen: set[str] = set()
 
@@ -131,6 +132,7 @@ class Upstream:
             if b'label=\\"jd\\"' in request.content:
                 return completion_response(json.dumps(OUTPUT))
             return completion_response(json.dumps(EXTRACTION, ensure_ascii=False))
+        self.requests.append(payload["messages"])
         for item in payload["messages"]:
             if item["role"] == "assistant":
                 for call in item.get("tool_calls") or []:

@@ -770,6 +770,10 @@ async def _apply(agent: AgentDeps, state: AgentState) -> AgentState:
             )
         else:
             result = await apply_write(session, action)
+        if not ask and action.status == ActionStatus.EXECUTED:
+            # 和拒绝时的 decision 对称：结果只有对象 ID 时，模型看不出已经执行，
+            # 会把做完的事说成「等你确认」。
+            result = {**result, "decision": "confirmed"}
     if deleted := result.get("_deleted_runs"):
         # 删除岗位提交之后，停掉这个进程里还在为它的改写运行干活的任务。
         agent.cancel_runs(UUID(run_id) for run_id in deleted)

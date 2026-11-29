@@ -6,7 +6,12 @@ from uuid import UUID
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from jobpilot.db.conversations import agent_input, find_conversation, set_job_binding
+from jobpilot.db.conversations import (
+    agent_input,
+    find_conversation,
+    mark_step_undone,
+    set_job_binding,
+)
 from jobpilot.db.jobs import JobLockConflict, get_user_job, lock_job_for_binding
 from jobpilot.db.models import ActionStatus, AgentAction, Conversation, TailoredBullet
 from jobpilot.services.agent.application_actions import (
@@ -454,4 +459,5 @@ async def undo_write(session: AsyncSession, action: AgentAction) -> Payload:
     result = await undo(session, action, action.undo_json)
     action.undo_json = {**action.undo_json, "result": result}
     action.status = ActionStatus.UNDONE
+    await mark_step_undone(session, action)
     return result

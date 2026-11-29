@@ -218,6 +218,21 @@ async def undone_record_actions(
     )
 
 
+async def mark_step_undone(session: AsyncSession, action: AgentAction) -> None:
+    """撤销后在这次工具步骤上记一笔。
+
+    下一轮的历史和压缩读的都是这份步骤记录，不标出来模型会以为改动还在。
+    """
+    message = await session.scalar(
+        select(Message).where(
+            Message.run_id == action.run_id,
+            Message.event_key == "tool:" + action.tool_call_id,
+        )
+    )
+    if message is not None:
+        message.steps_json = [{**step, "undone": True} for step in message.steps_json]
+
+
 async def waiting_agent_runs(session: AsyncSession) -> list[AiRun]:
     """启动时查找仍停在持久化确认点的运行。"""
     return list(
