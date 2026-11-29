@@ -1,6 +1,7 @@
 // 后端枚举值对应的界面文字，集中放一处，各页面共用。
 import type {
   ApplicationStage,
+  BasicFields,
   CriterionField,
   DegreeLevel,
   EducationStatus,
@@ -211,6 +212,23 @@ export const AGENT_TOOL: Record<string, string> = {
   read_fact_draft: '读取事实库草稿',
   edit_fact_draft: '改事实库草稿',
   publish_facts: '发布事实库',
+  update_job_fields: '修改岗位字段',
+  delete_job: '删除岗位',
 }
 
 export const toolLabel = (tool: string): string => AGENT_TOOL[tool] ?? tool
+
+// 岗位基本字段的界面名称：岗位详情页和对话里的岗位修改卡共用。
+export const JOB_FIELD_LABEL: Record<keyof BasicFields, string> = {
+  title: '岗位名称',
+  company: '公司',
+  location: '地点',
+  salary: '薪资',
+  onsite_days_per_week: '每周到岗',
+  internship_duration: '实习时长',
+  education: '学历',
+  graduation_window: '毕业时间',
+  application_deadline: '截止日期',
+  posted_date: '发布日期',
+  job_url: '岗位链接',
+}

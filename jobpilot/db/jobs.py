@@ -1,14 +1,22 @@
 """岗位查询共用同一个归属关联，列表、详情和去重均限定当前用户。"""
 
+from dataclasses import dataclass
 from typing import NoReturn
 from uuid import UUID
 
-from sqlalchemy import delete, exists, select
+from sqlalchemy import delete, exists, func, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from jobpilot.db.idempotency import retire_job_snapshots
-from jobpilot.db.models import AiRun, Conversation, JobPosting, UserJob
+from jobpilot.db.models import (
+    AiRun,
+    Application,
+    Conversation,
+    JobPosting,
+    TailoredResume,
+    UserJob,
+)
 
 
 class JobLockConflict(RuntimeError):
@@ -135,3 +143,52 @@ async def delete_user_job(
             )
         )
     return deleted_run_ids
+
+
+@dataclass(frozen=True)
+class JobDependents:
+    """删除岗位会一起删掉的东西，以及会被解除关联的记录。"""
+
+    match_reports: int  # 一次匹配运行一份报告
+    tailor_runs: int
+    tailored_resumes: int
+    applications: int  # 不删，只是不再关联岗位
+    bound_conversations: int  # 这些对话的当前岗位会被解除
+
+
+async def count_job_dependents(
+    db: AsyncSession, user_id: UUID, job_id: UUID
+) -> JobDependents:
+    """按 delete_user_job 实际会删的范围数一遍，删除前的确认要用真实的数量。"""
+    runs = dict(
+        (
+            await db.execute(
+                select(AiRun.kind, func.count())
+                .where(AiRun.user_id == user_id, AiRun.user_job_id == job_id)
+                .group_by(AiRun.kind)
+            )
+        ).all()
+    )
+    resumes = await db.scalar(
+        select(func.count())
+        .select_from(TailoredResume)
+        .join(AiRun, AiRun.run_id == TailoredResume.run_id)
+        .where(AiRun.user_id == user_id, AiRun.user_job_id == job_id)
+    )
+    applications = await db.scalar(
+        select(func.count())
+        .select_from(Application)
+        .where(Application.user_id == user_id, Application.user_job_id == job_id)
+    )
+    conversations = await db.scalar(
+        select(func.count())
+        .select_from(Conversation)
+        .where(Conversation.user_id == user_id, Conversation.current_job_id == job_id)
+    )
+    return JobDependents(
+        match_reports=runs.get("match", 0),
+        tailor_runs=runs.get("tailor", 0),
+        tailored_resumes=resumes or 0,
+        applications=applications or 0,
+        bound_conversations=conversations or 0,
+    )

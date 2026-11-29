@@ -22,6 +22,7 @@ import { indexResumeFacts, type IndexedFact } from '../../factIndex'
 import {
   CRITERION_LABEL,
   DEGREE_LABEL,
+  JOB_FIELD_LABEL,
   REVIEW_REASON,
   formatCriterion,
   formatDateTime,
@@ -177,7 +178,74 @@ function GenericBody({ card }: { card: AgentActionCard }): ReactElement {
   )
 }
 
-function confirmationView(card: AgentActionCard, title: JobTitle) {
+interface ConfirmationView {
+  kind: string
+  subtitle?: string
+  body: ReactNode
+  confirm: string | null
+  reject: string
+  // 会删掉用户数据的操作，确认按钮用危险色。
+  danger?: boolean
+}
+
+function fieldValue(value: unknown): string {
+  if (value == null || value === '') return '（空）'
+  return Array.isArray(value) ? value.join('；') : String(value)
+}
+
+function jobFieldLabel(field: string): string {
+  const [group, name] = field.split('.')
+  return group === 'basic_fields'
+    ? (JOB_FIELD_LABEL[name as keyof typeof JOB_FIELD_LABEL] ?? name)
+    : ({ requirements: '岗位要求', keywords: '关键词', note: '备注', archived: '归档状态' }[
+        field
+      ] ?? field)
+}
+
+/** 岗位字段修改：逐项列出改前、改后，和岗位详情页用的是同一批字段。 */
+function JobFieldsBody({ args }: { args: Record<string, unknown> }): ReactElement {
+  const changes = (args.changes as { field: string; before: unknown; after: unknown }[]) ?? []
+  return (
+    <dl className="field-changes">
+      {changes.map((change) => (
+        <div key={change.field} className="field-change">
+          <dt>{jobFieldLabel(change.field)}</dt>
+          <dd>
+            <del>{fieldValue(change.before)}</del>
+            <span aria-hidden> → </span>
+            <span className="is-after">{fieldValue(change.after)}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** 删除岗位：按实际数量写明会一起删掉什么。删除不可撤销。 */
+function JobDeleteBody({ args }: { args: Record<string, unknown> }): ReactElement {
+  const count = (key: string) => (typeof args[key] === 'number' ? (args[key] as number) : 0)
+  const removed = [
+    count('match_reports') > 0 && `${count('match_reports')} 份匹配报告`,
+    count('tailored_resumes') > 0 && `${count('tailored_resumes')} 份定制简历`,
+  ].filter(Boolean)
+  return (
+    <div className="action-card-content">
+      <Typography.Text type="secondary">
+        {[args.company, args.title || '未命名岗位'].filter(Boolean).join(' · ')}
+      </Typography.Text>
+      {removed.length > 0 && <p>会一起删除：{removed.join('、')}。</p>}
+      {count('applications') > 0 && (
+        <p>这个岗位的 {count('applications')} 条投递记录会保留，但不再关联岗位。</p>
+      )}
+      {count('bound_conversations') > 0 && (
+        <p>{count('bound_conversations')} 段对话的当前岗位会被解除。</p>
+      )}
+      <Typography.Text type="danger">删除后不可撤销。</Typography.Text>
+    </div>
+  )
+}
+
+function confirmationView(card: AgentActionCard, title: JobTitle): ConfirmationView {
   const args = card.args as Record<string, unknown>
   if (card.tool === 'set_current_job') {
     const jobId = typeof args.job_id === 'string' ? args.job_id : null
@@ -247,6 +315,23 @@ function confirmationView(card: AgentActionCard, title: JobTitle) {
       ),
       confirm: '确认修改',
       reject: '不改了',
+    }
+  }
+  if (card.tool === 'update_job_fields') {
+    return {
+      kind: '修改岗位字段',
+      body: <JobFieldsBody args={args} />,
+      confirm: '确认修改',
+      reject: '不改了',
+    }
+  }
+  if (card.tool === 'delete_job') {
+    return {
+      kind: '删除岗位',
+      body: <JobDeleteBody args={args} />,
+      confirm: '确认删除',
+      reject: '不删除',
+      danger: true,
     }
   }
   if (card.tool === 'add_job_note') {
@@ -380,6 +465,7 @@ function ConfirmationCard(props: {
         {view.confirm && (
           <Button
             type="primary"
+            danger={view.danger}
             disabled={submitting !== null}
             loading={submitting === 'confirm'}
             onClick={() => void submit('confirm', { decision: 'confirm' })}
@@ -764,6 +850,16 @@ function executedText(tool: string, result: Record<string, unknown>, title: JobT
     const value = typeof result.value === 'string' ? result.value : '默认'
     return `已更新写作偏好：${label}为「${value}」`
   }
+  if (tool === 'update_job_fields') {
+    return jobId ? (
+      <>
+        已修改岗位字段，<Link to={`/jobs/${jobId}`}>查看岗位</Link>
+      </>
+    ) : (
+      '已修改岗位字段'
+    )
+  }
+  if (tool === 'delete_job') return '已删除岗位，不可撤销'
   if (tool === 'publish_facts') {
     const version = typeof result.version === 'number' ? `第 ${result.version} 版` : ''
     return (

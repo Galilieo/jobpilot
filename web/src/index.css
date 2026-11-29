@@ -1280,6 +1280,32 @@ a.tool-step-tag:hover {
 .before-after del {
   color: var(--ant-color-text-secondary);
 }
+/* 岗位字段修改：逐项前后对照 */
+.field-changes {
+  margin: 0;
+  padding: 12px 14px;
+  display: grid;
+  gap: 8px;
+}
+.field-change {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  gap: 8px;
+  font-size: var(--ant-font-size);
+}
+.field-change dt {
+  color: var(--ant-color-text-secondary);
+}
+.field-change dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.field-change del {
+  color: var(--ant-color-text-tertiary);
+}
+.field-change .is-after {
+  font-weight: 600;
+}
 .before-after p {
   margin-top: 2px;
   line-height: 1.65;

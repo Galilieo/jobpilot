@@ -770,6 +770,9 @@ async def _apply(agent: AgentDeps, state: AgentState) -> AgentState:
             )
         else:
             result = await apply_write(session, action)
+    if deleted := result.get("_deleted_runs"):
+        # 删除岗位提交之后，停掉这个进程里还在为它的改写运行干活的任务。
+        agent.cancel_runs(UUID(run_id) for run_id in deleted)
     replies = []
     for item in calls:
         item_result = _question_tool_result(item, result) if ask else result

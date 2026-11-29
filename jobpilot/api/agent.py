@@ -164,7 +164,14 @@ def _launch(
     action_id: UUID | None = None,
 ) -> StreamingResponse:
     return _response(
-        runtime.start(sessions, model, run, launcher.launch, action_id=action_id)
+        runtime.start(
+            sessions,
+            model,
+            run,
+            launcher.launch,
+            action_id=action_id,
+            cancel_runs=launcher.cancel_runs,
+        )
     )
 
 

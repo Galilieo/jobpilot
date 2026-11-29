@@ -589,3 +589,99 @@ describe('发布事实库卡', () => {
     expect(screen.queryByRole('button', { name: /撤\s?销/ })).not.toBeInTheDocument()
   })
 })
+
+describe('岗位修改与删除卡', () => {
+  it('岗位字段修改卡逐项显示改前改后，执行后可撤销并链到岗位', async () => {
+    const user = userEvent.setup()
+    const decide = vi.fn(async () => null)
+    const undo = vi.fn()
+    const card: AgentActionCard = {
+      ...base,
+      kind: 'confirmation',
+      tool: 'update_job_fields',
+      args: {
+        job_id: 'j1',
+        title: '后端实习生',
+        company: '示例公司',
+        changes: [
+          { field: 'basic_fields.location', before: null, after: '上海' },
+          { field: 'basic_fields.salary', before: '200/天', after: '300/天' },
+        ],
+        patch: { basic_fields: { location: '上海', salary: '300/天' } },
+      },
+    }
+    renderWithProviders(
+      <>
+        <PendingCard card={card} title={title} decide={decide} />
+        <CardResult
+          tool={card.tool}
+          title={title}
+          outcome={{
+            state: 'decided',
+            action: { ...card, status: 'executed', result: { job_id: 'j1' } },
+          }}
+          onUndo={undo}
+        />
+      </>,
+    )
+    expect(screen.getByText('修改岗位字段')).toBeInTheDocument()
+    expect(screen.getByText('地点')).toBeInTheDocument()
+    expect(screen.getByText('（空）')).toBeInTheDocument()
+    expect(screen.getByText('上海')).toBeInTheDocument()
+    expect(screen.getByText('薪资')).toBeInTheDocument()
+    expect(screen.getByText('200/天')).toBeInTheDocument()
+    expect(screen.getByText('300/天')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '确认修改' }))
+    expect(decide).toHaveBeenCalledWith({ decision: 'confirm' })
+    expect(screen.getByRole('link', { name: '查看岗位' })).toHaveAttribute('href', '/jobs/j1')
+    await user.click(screen.getByRole('button', { name: /撤\s?销/ }))
+    expect(undo).toHaveBeenCalledOnce()
+  })
+
+  it('删除岗位卡按实际数量写明会一起删掉什么，标明不可撤销，没有撤销入口', async () => {
+    const user = userEvent.setup()
+    const decide = vi.fn(async () => null)
+    const card: AgentActionCard = {
+      ...base,
+      kind: 'confirmation',
+      tool: 'delete_job',
+      undoable: false,
+      args: {
+        job_id: 'j1',
+        title: '后端实习生',
+        company: '示例公司',
+        match_reports: 1,
+        tailor_runs: 2,
+        tailored_resumes: 2,
+        applications: 1,
+        bound_conversations: 0,
+      },
+    }
+    renderWithProviders(
+      <>
+        <PendingCard card={card} title={title} decide={decide} />
+        <CardResult
+          tool={card.tool}
+          title={title}
+          outcome={{
+            state: 'decided',
+            action: { ...card, status: 'executed', result: { job_id: 'j1' } },
+          }}
+          onUndo={vi.fn()}
+        />
+      </>,
+    )
+    expect(screen.getByText('删除岗位')).toBeInTheDocument()
+    expect(screen.getByText('示例公司 · 后端实习生')).toBeInTheDocument()
+    expect(screen.getByText('会一起删除：1 份匹配报告、2 份定制简历。')).toBeInTheDocument()
+    expect(screen.getByText('这个岗位的 1 条投递记录会保留，但不再关联岗位。')).toBeInTheDocument()
+    expect(screen.getByText('删除后不可撤销。')).toBeInTheDocument()
+    const confirm = screen.getByRole('button', { name: '确认删除' })
+    // 删除是不可逆的操作：确认按钮用危险色。
+    expect(confirm).toHaveClass('ant-btn-dangerous')
+    await user.click(confirm)
+    expect(decide).toHaveBeenCalledWith({ decision: 'confirm' })
+    expect(screen.getByText('已删除岗位，不可撤销')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /撤\s?销/ })).not.toBeInTheDocument()
+  })
+})

@@ -49,7 +49,12 @@ from jobpilot.services.agent.context import serialize
 from jobpilot.services.agent.graph import build_agent_graph
 from jobpilot.services.agent.questions import load_question_card
 from jobpilot.services.agent.tools import TOOLS
-from jobpilot.services.agent.types import AgentDeps, Payload
+from jobpilot.services.agent.types import (
+    AgentDeps,
+    CancelRuns,
+    Payload,
+    _keep_running,
+)
 from jobpilot.services.agent.window_messages import CurrentInputOverflow
 from jobpilot.services.llm_gateway import DailyModelQuotaError
 from jobpilot.services.message_index import index_finished_run
@@ -182,6 +187,7 @@ class AgentRuntime:
         launch: LaunchTask,
         *,
         action_id: UUID | None = None,
+        cancel_runs: CancelRuns | None = None,
     ) -> EventStream:
         """认领当前执行片段，重复请求订阅已存在的执行。"""
         current = self.streams.get(run.run_id)
@@ -201,6 +207,7 @@ class AgentRuntime:
                 stream,
                 action_id=action_id,
                 launch=launch,
+                cancel_runs=cancel_runs,
             ),
         )
         return stream
@@ -234,10 +241,11 @@ class AgentRuntime:
         *,
         action_id: UUID | None = None,
         launch: LaunchTask | None = None,
+        cancel_runs: CancelRuns | None = None,
     ) -> None:
         try:
             finished = await _drive(
-                sessions, database_url, client, run, stream, action_id
+                sessions, database_url, client, run, stream, action_id, cancel_runs
             )
             if finished and launch is not None:
                 await _auto_compact(
@@ -314,6 +322,7 @@ async def _drive(
     run: AiRun,
     stream: EventStream,
     action_id: UUID | None,
+    cancel_runs: CancelRuns | None,
 ) -> bool:
     expected_thread = conversation_thread(run.user_id, run.conversation_id)
     if run.thread_id != expected_thread:
@@ -330,6 +339,7 @@ async def _drive(
             stream.emit,
             monotonic(),
             seconds,
+            cancel_runs or _keep_running,
         )
         graph = build_agent_graph(agent, saver)
         has_work = True

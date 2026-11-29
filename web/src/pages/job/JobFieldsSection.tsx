@@ -2,21 +2,10 @@
 import { Button, Input, Space, Typography } from 'antd'
 import { useState, type ReactElement } from 'react'
 import type { BasicFields } from '../../api/types'
+import { JOB_FIELD_LABEL } from '../../labels'
 import { UserFilledTag } from '../../components/UserFilledTag'
 
-const FIELDS: [keyof BasicFields, string][] = [
-  ['title', '岗位名称'],
-  ['company', '公司'],
-  ['location', '地点'],
-  ['salary', '薪资'],
-  ['onsite_days_per_week', '每周到岗'],
-  ['internship_duration', '实习时长'],
-  ['education', '学历'],
-  ['graduation_window', '毕业时间'],
-  ['application_deadline', '截止日期'],
-  ['posted_date', '发布日期'],
-  ['job_url', '岗位链接'],
-]
+const FIELDS = Object.entries(JOB_FIELD_LABEL) as [keyof BasicFields, string][]
 
 export function JobFieldsSection({
   fields,

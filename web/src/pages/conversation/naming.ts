@@ -29,6 +29,8 @@ const TOOL_ACTION: Record<string, string> = {
   read_fact_draft: '读取事实库草稿',
   edit_fact_draft: '改事实库草稿',
   publish_facts: '发布事实库',
+  update_job_fields: '修改岗位字段',
+  delete_job: '删除岗位',
 }
 
 // 收起时概括用。读取类只写读了什么（read_job 按岗位个数另算），其余写完成后的短语。
@@ -58,6 +60,8 @@ const DONE_PHRASE: Record<string, string> = {
   import_resume: '导入了简历',
   edit_fact_draft: '改了事实库草稿',
   publish_facts: '发布了事实库',
+  update_job_fields: '改了岗位字段',
+  delete_job: '删除了岗位',
 }
 
 export function readObject(tool: string): string | null {

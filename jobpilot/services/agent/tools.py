@@ -39,6 +39,12 @@ from jobpilot.services.agent.fact_publish_actions import (
     prepare_publish,
 )
 from jobpilot.services.agent.history import HistoryArgs, read_history
+from jobpilot.services.agent.job_edit_actions import (
+    DeleteJobArgs,
+    UpdateJobFieldsArgs,
+    prepare_job_delete,
+    prepare_job_fields,
+)
 from jobpilot.services.agent.job_note_actions import AddJobNoteArgs, prepare_job_note
 from jobpilot.services.agent.memory_actions import (
     ForgetArgs,
@@ -278,6 +284,28 @@ TOOLS = {
             AddJobNoteArgs,
             prepare_job_note,
             undoable=True,
+        ),
+        _register(
+            "update_job_fields",
+            ToolCategory.WRITE,
+            "修改本人岗位库里的岗位字段：公司、岗位名称、地点、薪资、要求、关键词、备注、"
+            "是否归档，与岗位详情页的编辑相同，须用户确认；卡片显示修改前后的对照。"
+            "job_id 省略时用当前岗位，只给要改的字段。"
+            "用户说岗位信息写错了、公司改名、地点不对时用；"
+            "只针对这家公司的表态用 add_job_note",
+            UpdateJobFieldsArgs,
+            prepare_job_fields,
+            undoable=True,
+        ),
+        _register(
+            "delete_job",
+            ToolCategory.WRITE,
+            "从岗位库删除岗位，须用户确认，删除后不可撤销。会一起删掉它的匹配报告和定制简历，"
+            "投递记录保留但不再关联岗位；卡片写明实际会删掉多少。"
+            "job_id 省略时用当前岗位。只有用户明确说删除、不要这个岗位时才调用",
+            DeleteJobArgs,
+            prepare_job_delete,
+            deletes=True,
         ),
         _register(
             "edit_fact_draft",

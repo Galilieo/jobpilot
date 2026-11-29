@@ -17,6 +17,11 @@ from jobpilot.services.agent.edit_request import (
 )
 from jobpilot.services.agent.fact_actions import undo_fact_draft
 from jobpilot.services.agent.fact_publish_actions import apply_publish, undo_publish
+from jobpilot.services.agent.job_edit_actions import (
+    apply_job_delete,
+    apply_job_fields,
+    undo_job_fields,
+)
 from jobpilot.services.agent.job_note_actions import apply_job_note, undo_job_note
 from jobpilot.services.agent.memory_actions import apply_memory_card, undo_memory
 from jobpilot.services.agent.resume_header_actions import PreparedHeader, apply_header
@@ -286,6 +291,18 @@ async def _apply_job_note(session: AsyncSession, action: AgentAction) -> Applied
     return AppliedAction(*await apply_job_note(session, action))
 
 
+async def _apply_job_fields(
+    session: AsyncSession, action: AgentAction
+) -> AppliedAction:
+    return AppliedAction(*await apply_job_fields(session, action))
+
+
+async def _apply_job_delete(
+    session: AsyncSession, action: AgentAction
+) -> AppliedAction:
+    return AppliedAction(*await apply_job_delete(session, action))
+
+
 async def _apply_publish(session: AsyncSession, action: AgentAction) -> AppliedAction:
     return AppliedAction(*await apply_publish(session, action))
 
@@ -299,6 +316,8 @@ async def apply_write(session: AsyncSession, action: AgentAction) -> Payload:
         "edit_resume_item": _apply_resume,
         "edit_resume_header": _apply_header,
         "add_job_note": _apply_job_note,
+        "update_job_fields": _apply_job_fields,
+        "delete_job": _apply_job_delete,
         "publish_facts": _apply_publish,
         "remember": _apply_memory,
         "forget": _apply_memory,
@@ -374,6 +393,7 @@ async def undo_write(session: AsyncSession, action: AgentAction) -> Payload:
         "remember": undo_memory,
         "record_application": undo_application,
         "add_job_note": undo_job_note,
+        "update_job_fields": undo_job_fields,
         "edit_fact_draft": undo_fact_draft,
         "publish_facts": undo_publish,
         "forget": undo_memory,

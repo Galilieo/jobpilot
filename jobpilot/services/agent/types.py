@@ -1,6 +1,6 @@
 """Agent 节点之间可持久化的数据与一次后台执行的依赖。"""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from time import monotonic
@@ -17,6 +17,8 @@ from jobpilot.services.llm_gateway import AgentModelBudget
 
 Payload = dict[str, Any]
 SendEvent = Callable[[str, Payload], None]
+# 停掉一组业务运行在进程内的任务（删除岗位后用）。
+CancelRuns = Callable[[Iterable[UUID]], None]
 
 
 class ToolCategory(StrEnum):
@@ -96,6 +98,10 @@ class AgentState(TypedDict, total=False):
     generation_results: dict[str, dict[str, Payload]]
 
 
+def _keep_running(_run_ids: Iterable[UUID]) -> None:
+    """没有接到任务启动器时（例如启动时恢复的运行），进程里本来也没有在跑的任务。"""
+
+
 @dataclass(frozen=True)
 class AgentDeps:
     sessions: async_sessionmaker[AsyncSession]
@@ -106,6 +112,8 @@ class AgentDeps:
     emit: SendEvent
     started: float
     seconds: float
+    # 删除岗位后，停掉这个进程里还在为它的改写运行干活的任务；与页面删除岗位的收尾相同。
+    cancel_runs: Callable[[Iterable[UUID]], None] = _keep_running
 
     @property
     def seconds_left(self) -> float:
