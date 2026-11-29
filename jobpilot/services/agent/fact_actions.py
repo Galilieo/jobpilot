@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from jobpilot.db.conversations import (
     add_message,
     agent_input,
+    fact_edit_revisions,
     find_tool_action,
     owned_agent_run,
     propose_action,
@@ -336,12 +337,11 @@ async def _apply_edit(
     if prior is not None:
         return prior.result_json or {"status": 409, "error": "这次草稿修改已失效"}
     user_id = agent.user_id
-    # 先核对修订号再动草稿：修订号过期说明模型看到的是旧草稿。add 本身没有修订号参数，
-    # 所以统一在这里查。
-    draft = await drafts.require_revision(session, user_id, args.expected_revision)
+    draft = await drafts.lock_draft(session, user_id)
+    revision = await _editable_revision(session, run, draft, args.expected_revision)
     snapshot = snapshot_of(draft)
     await _validate_fact_quote(session, context, args)
-    result = await _operate(session, context, args)
+    result = await _operate(session, context, args, revision)
     revision = await drafts.read_revision(session, user_id)
     action = await propose_action(
         session, run, call["name"], call["key"], args.model_dump(mode="json")
@@ -371,6 +371,23 @@ async def _apply_edit(
     return action.result_json
 
 
+async def _editable_revision(
+    session: AsyncSession, run: AiRun, draft: FactDraft, expected: int
+) -> int:
+    """持有草稿行锁时，核对过期修订号能否推进到当前。"""
+    current = draft.revision
+    if expected == current:
+        return current
+    if expected < current:
+        revisions = await fact_edit_revisions(
+            session, run.user_id, run.run_id, expected, current
+        )
+        # 查询已限制区间，去重后的数量相等才说明没有缺失的修订。
+        if len(revisions) == current - expected:
+            return current
+    raise DraftRevisionConflictError(current)
+
+
 async def _validate_fact_quote(
     session: AsyncSession, context: ToolContext, args: EditFactDraftArgs
 ) -> None:
@@ -393,9 +410,10 @@ async def _operate(
     session: AsyncSession,
     context: ToolContext,
     args: EditFactDraftArgs,
+    revision: int,
 ) -> Payload:
-    """按操作调用草稿服务里对应的函数，校验都在那些函数和输入模型里。"""
-    db, user_id, revision = session, context.agent.user_id, args.expected_revision
+    """按操作调用对应的草稿服务，传入持锁核对过的修订号。"""
+    db, user_id = session, context.agent.user_id
     match args.operation:
         case "add" | "edit":
             return await _write_fact(session, args, user_id, revision)
@@ -408,7 +426,7 @@ async def _operate(
             )
             return {"operation": "delete", "lineage_id": str(lineage_id)}
         case "set_responsibility":
-            return await _set_responsibility(session, context, args)
+            return await _set_responsibility(session, context, args, revision)
         case "edit_criterion" | "delete_criterion":
             field = _required(args.field, "求职条件需要字段名（field）")
             item = await drafts.edit_criterion(
@@ -650,7 +668,7 @@ async def _answered_responsibility(
 
 
 async def _set_responsibility(
-    session: AsyncSession, context: ToolContext, args: EditFactDraftArgs
+    session: AsyncSession, context: ToolContext, args: EditFactDraftArgs, revision: int
 ) -> Payload:
     """把用户答复写入该经历尚待回答职责的条目。"""
     experience = (args.experience or "").strip()
@@ -663,7 +681,7 @@ async def _set_responsibility(
         user_id,
         experience=experience,
         responsibility=level,
-        expected_revision=args.expected_revision,
+        expected_revision=revision,
     )
     if changed == 0:
         draft = await drafts.lock_draft(session, user_id)

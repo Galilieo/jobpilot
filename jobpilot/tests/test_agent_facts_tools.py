@@ -527,8 +527,49 @@ async def test_body_already_used_as_jd_cannot_feed_facts_or_import(
     assert await recorded_actions(session_factory, "edit_fact_draft") == []
 
 
+def _edit_onsite_days(revision: int) -> dict:
+    return {
+        "operation": "edit_criterion",
+        "field": "onsite_days_per_week",
+        "int_value": 3,
+        "expected_revision": revision,
+    }
+
+
+async def _set_onsite_days_on_page(client: httpx.AsyncClient, revision: int) -> None:
+    edit = _edit_onsite_days(revision)
+    del edit["operation"]
+    response = await client.put("/api/facts/criteria", json=edit)
+    assert response.status_code == 200, response.text
+
+
 async def test_stale_draft_revision_is_a_conflict(
     async_client: httpx.AsyncClient, session_factory: Factory
+) -> None:
+    path = await start(async_client)
+    await _set_onsite_days_on_page(async_client, 0)
+    before = (await library(async_client))["draft"]
+    upstream = Upstream(
+        [
+            [("edit_fact_draft", {**FABRICATED, "quote": "我负责压测"})],
+            [("publish_facts", {"expected_revision": 0})],
+            "好的。",
+        ]
+    )
+
+    async def work() -> None:
+        sent = await send(async_client, path, "我负责压测。")
+        assert upstream.results["edit_fact_draft"][0]["status"] == 409
+        assert upstream.results["publish_facts"][0]["status"] == 409
+        assert not any(name == "confirm" for name, _ in sent)
+
+    await run_with(async_client, upstream, work)
+    assert (await library(async_client))["draft"] == before
+    assert await recorded_actions(session_factory, "edit_fact_draft") == []
+
+
+async def test_same_batch_can_edit_twice_using_one_revision(
+    async_client: httpx.AsyncClient,
 ) -> None:
     path = await start(async_client)
     upstream = Upstream(
@@ -536,24 +577,63 @@ async def test_stale_draft_revision_is_a_conflict(
             [
                 (
                     "edit_fact_draft",
-                    {**FABRICATED, "quote": "我做过压测", "expected_revision": 5},
-                )
+                    {**FABRICATED, "quote": "我负责压测", "text": "负责压测"},
+                ),
+                ("edit_fact_draft", _edit_onsite_days(0)),
             ],
-            [("publish_facts", {"expected_revision": 5})],
+            "已更新。",
+        ]
+    )
+    await run_with(
+        async_client,
+        upstream,
+        lambda: send(async_client, path, "我负责压测，每周到岗三天。"),
+    )
+
+    first, second = upstream.results["edit_fact_draft"]
+    assert (first["status"], second["status"]) == ("changed", "changed")
+    assert (first["revision"], second["revision"]) == (1, 2)
+    state = await library(async_client)
+    assert state["draft"]["revision"] == 2
+    assert draft_texts(state) == ["负责压测"]
+    (criterion,) = state["draft"]["criteria"]
+    assert criterion["int_value"] == 3
+    refused = await async_client.post(f"/api/actions/{first['action_id']}/undo")
+    assert refused.status_code == 409
+
+
+async def test_same_run_edits_cannot_skip_a_revision_from_the_page(
+    async_client: httpx.AsyncClient,
+) -> None:
+    path = await start(async_client)
+    add = {**FABRICATED, "quote": "我负责压测", "text": "负责压测"}
+    upstream = Upstream(
+        [
+            [("edit_fact_draft", add)],
+            [("ask_user", {"questions": ["顺便补充一条经历吗？"]})],
+            [("edit_fact_draft", {**add, "quote": "我负责部署", "text": "负责部署"})],
             "好的。",
         ]
     )
 
     async def work() -> None:
-        sent = await send(async_client, path, "我做过压测。")
-        assert upstream.results["edit_fact_draft"][0]["status"] == 409
-        # 修订号对不上时不出卡，回给模型的是冲突。
-        assert upstream.results["publish_facts"][0]["status"] == 409
-        assert not any(name == "confirm" for name, _ in sent)
+        sent = await send(async_client, path, "我负责压测，也写上我负责部署。")
+        card = card_of(sent)
+        (question,) = card["args"]["questions"]
+        await _set_onsite_days_on_page(async_client, 1)
+        await decide(
+            async_client,
+            path,
+            card,
+            {"decision": "confirm", "answers": {question["question_id"]: "补充部署"}},
+        )
 
     await run_with(async_client, upstream, work)
-    assert (await library(async_client))["draft"]["items"] == []
-    assert await recorded_actions(session_factory, "edit_fact_draft") == []
+    first, second = upstream.results["edit_fact_draft"]
+    assert first["revision"] == 1 and second["status"] == 409
+    state = await library(async_client)
+    assert state["draft"]["revision"] == 2
+    assert draft_texts(state) == ["负责压测"]
 
 
 async def test_another_users_fact_is_not_found(

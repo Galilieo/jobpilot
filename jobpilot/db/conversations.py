@@ -284,6 +284,24 @@ async def find_tool_action(
     )
 
 
+async def fact_edit_revisions(
+    session: AsyncSession, user_id: UUID, run_id: UUID, expected: int, current: int
+) -> set[int]:
+    """取本轮已经执行的草稿修改在指定区间内产生的修订号。"""
+    revision = AgentAction.undo_json["applied_revision"].as_integer()
+    revisions = await session.scalars(
+        select(revision).where(
+            AgentAction.user_id == user_id,
+            AgentAction.run_id == run_id,
+            AgentAction.tool == "edit_fact_draft",
+            AgentAction.status == ActionStatus.EXECUTED,
+            revision > expected,
+            revision <= current,
+        )
+    )
+    return set(revisions)
+
+
 async def propose_action(
     session: AsyncSession, run: AiRun, tool: str, key: str, args: dict[str, Any]
 ) -> AgentAction:
