@@ -5,14 +5,14 @@ job_posting 存原文和解析结果，不随个人修改而变；个人的归�
 """
 
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import datetime
 from hashlib import sha256
 from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from openai import APIConnectionError, APIStatusError
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.exc import IntegrityError
 
 from jobpilot.api.deps import (
@@ -44,16 +44,14 @@ from jobpilot.services.job_facets import (
     job_directions,
     matches_normalized_job_query,
 )
+from jobpilot.services.job_fields import JobChanges, apply_job_changes
 from jobpilot.services.jobs import (
-    JOB_NOTE_MAX_CHARS,
     BasicFields,
     ParsedJob,
-    Requirement,
-    RequirementType,
     effective_parsed_job,
     parse_job,
 )
-from jobpilot.services.keywords import normalize_key, normalize_keywords
+from jobpilot.services.keywords import normalize_key
 from jobpilot.services.llm_gateway import (
     BudgetExhaustedError,
     EmptyModelResponseError,
@@ -83,42 +81,6 @@ class JobIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     raw_text: str = Field(min_length=1, max_length=MAX_JD_CHARS)
-
-
-class RequirementIn(BaseModel):
-    """用户修改后的一条要求。带原有的 requirement_id 且文字没改时，保留原文片段。"""
-
-    model_config = ConfigDict(extra="forbid")
-
-    requirement_id: UUID | None = None
-    type: RequirementType
-    text: str = Field(min_length=1, max_length=300)
-
-
-class JobChangesIn(BaseModel):
-    """没给的字段保持不变；requirements、keywords 给了就整体替换。"""
-
-    model_config = ConfigDict(extra="forbid")
-
-    archived: bool | None = None
-    note: str | None = Field(default=None, max_length=JOB_NOTE_MAX_CHARS)
-    basic_fields: BasicFields | None = None
-    requirements: list[RequirementIn] | None = Field(default=None, max_length=80)
-    keywords: list[str] | None = Field(default=None, max_length=60)
-
-    @field_validator("requirements")
-    @classmethod
-    def unique_requirement_ids(
-        cls, requirements: list[RequirementIn] | None
-    ) -> list[RequirementIn] | None:
-        seen = set()
-        for item in requirements or []:
-            if item.requirement_id is None:
-                continue
-            if item.requirement_id in seen:
-                raise ValueError(f"重复的岗位要求 ID：{item.requirement_id}")
-            seen.add(item.requirement_id)
-        return requirements
 
 
 class JobSummary(BaseModel):
@@ -364,41 +326,11 @@ async def get_job(job_id: UUID, user: CurrentUser, db: DbSession) -> JobOut:
 
 @router.put("/jobs/{job_id}")
 async def update_job(
-    job_id: UUID, body: JobChangesIn, user: CurrentUser, db: DbSession
+    job_id: UUID, body: JobChanges, user: CurrentUser, db: DbSession
 ) -> JobOut:
     """修改归档状态、备注或解析结果。解析结果的修改写进 user_job，job_posting 不变。"""
     posting, user_job = await _load(db, user.user_id, job_id, for_update=True)
-    if body.archived is True and user_job.archived_at is None:
-        user_job.archived_at = datetime.now(UTC)
-    elif body.archived is False:
-        user_job.archived_at = None
-    if body.note is not None:
-        user_job.note = body.note
-
-    overrides = dict(user_job.field_overrides_json)
-    if body.basic_fields is not None:
-        fields = effective_parsed_job(posting, user_job).basic_fields
-        overrides["basic_fields"] = fields.model_dump(mode="json") | (
-            body.basic_fields.model_dump(mode="json", exclude_unset=True)
-        )
-    if body.requirements is not None:
-        current = {
-            r.requirement_id: r
-            for r in effective_parsed_job(posting, user_job).requirements
-        }
-        requirements = []
-        for item in body.requirements:
-            kept = current.get(item.requirement_id) if item.requirement_id else None
-            if kept is not None and kept.text == item.text:
-                requirement = kept.model_copy(update={"type": item.type})
-            else:  # 新加的或改了文字的要求：用户自己的说法，不带原文片段
-                requirement = Requirement(type=item.type, text=item.text)
-            requirements.append(requirement.model_dump(mode="json"))
-        overrides["requirements"] = requirements
-    if body.keywords is not None:
-        overrides["keywords"] = normalize_keywords(body.keywords)
-    user_job.field_overrides_json = overrides  # 整体替换，ORM 才会发现 JSONB 变了
-
+    apply_job_changes(posting, user_job, body)
     await db.commit()
     await db.refresh(user_job)
     return await _current_job_out(db, posting, user_job)

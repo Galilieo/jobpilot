@@ -5,7 +5,7 @@ import json
 import pytest
 from sqlalchemy import select
 
-from jobpilot.api import jobs, matching, resumes
+from jobpilot.api import jobs, matching
 from jobpilot.db.models import (
     AiRun,
     FactDraft,
@@ -15,6 +15,7 @@ from jobpilot.db.models import (
     RunStatus,
 )
 from jobpilot.db.runs import set_run_status
+from jobpilot.services import resume_import
 from jobpilot.tests.test_facts_api import EXTRACTION, RESUME, new_idempotency_headers
 from jobpilot.tests.test_jobs_api import JD, OUTPUT
 from jobpilot.tests.test_match_api import _add_job, _publish_resume_facts, _sign_in
@@ -41,7 +42,7 @@ async def test_late_product_rolls_back(
         module, attr, output = matching, "match_job", {"items": items}
         path, body = f"/api/jobs/{job['job_id']}/match", None
     elif kind == "parse_resume":
-        module, attr, output = resumes, "extract_facts", EXTRACTION
+        module, attr, output = resume_import, "extract_facts", EXTRACTION
         path, body = "/api/resumes", {"raw_text": RESUME}
     else:
         module, attr, output = jobs, "parse_job", OUTPUT

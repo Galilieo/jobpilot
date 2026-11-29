@@ -24,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from jobpilot.db.models import (
+    AiRun,
     BulletSection,
     CheckStatus,
     ResumeVersion,
@@ -32,6 +33,7 @@ from jobpilot.db.models import (
     TailoredResume,
     UserDecision,
 )
+from jobpilot.services import drafts
 from jobpilot.services.grounding import GroundingFact, check_grounding
 from jobpilot.services.resume_content import (
     Bullet,
@@ -388,6 +390,21 @@ async def use_bullet_facts(
     )
     bullet_row.user_decision = UserDecision.REJECTED.value
     return await _append_version(db, user_id, resume, updated)
+
+
+async def run_facts(
+    db: AsyncSession, user_id: UUID, run_id: UUID
+) -> dict[UUID, GroundingFact]:
+    """这次改写运行固定的事实库版本；依据检查和改用事实原文都只认这一版。"""
+    fact_set_id = await db.scalar(
+        select(AiRun.fact_set_id).where(
+            AiRun.run_id == run_id, AiRun.user_id == user_id, AiRun.kind == "tailor"
+        )
+    )
+    if fact_set_id is None:
+        raise ResumeNotFoundError(run_id)
+    facts = await drafts.facts_in(db, user_id, fact_set_id)
+    return {fact.fact_id: GroundingFact.of(fact) for fact in facts}
 
 
 async def _locked_resume(

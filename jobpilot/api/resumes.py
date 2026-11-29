@@ -10,8 +10,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from openai import APIConnectionError, APIStatusError
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from jobpilot.api.deps import (
@@ -19,36 +18,28 @@ from jobpilot.api.deps import (
     DbSession,
     ModelClient,
     SessionFactory,
-    finish_product,
 )
-from jobpilot.api.idempotency import RequiredKey, idempotent_request, save_snapshot
+from jobpilot.api.idempotency import (
+    RequiredKey,
+    complete_reserved_product,
+    idempotent_request,
+    save_snapshot,
+)
 from jobpilot.db.idempotency import Attempt, KeyScope, Operation
-from jobpilot.db.models import AiRun, ResumeDocument, RunStatus
-from jobpilot.db.runs import set_run_status
-from jobpilot.services import drafts
+from jobpilot.db.models import AiRun, ResumeDocument
+from jobpilot.db.runs import RunAlreadyFinishedError
 from jobpilot.services.drafts import DraftCriterion, DraftEducation, DraftItem
-from jobpilot.services.facts import Section, TruncatedOutputError, extract_facts
-from jobpilot.services.llm_gateway import (
-    BudgetExhaustedError,
-    EmptyModelResponseError,
-    ModelBudget,
-)
+from jobpilot.services.facts import Section
+from jobpilot.services.llm_gateway import ModelBudget
 from jobpilot.services.parsing import normalize_text
+from jobpilot.services.resume_import import (
+    EXTRACT_BUDGET,
+    MAX_RESUME_CHARS,
+    MODEL_ERRORS,
+    import_resume,
+)
 
 router = APIRouter(prefix="/api", tags=["resumes"])
-
-# 一份简历约 2～3 千字；上限控制单次拆分的成本和输出长度。
-MAX_RESUME_CHARS = 20_000
-# 允许一次 JSON 修复和一次上游重试；token 按网关的估算方式留足。
-_EXTRACT_BUDGET = {"remaining_calls": 3, "remaining_tokens": 60_000}
-_MODEL_ERRORS = (
-    APIConnectionError,
-    APIStatusError,
-    BudgetExhaustedError,
-    TruncatedOutputError,
-    EmptyModelResponseError,
-    ValidationError,
-)
 
 
 class ResumeIn(BaseModel):
@@ -124,35 +115,31 @@ async def upload(
     await db.commit()
 
     try:
-        result = await extract_facts(
+        imported = await import_resume(
+            db,
             session_factory,
             user_id,
             run.run_id,
             client=client,
-            budget=ModelBudget(**_EXTRACT_BUDGET),
+            budget=ModelBudget(**EXTRACT_BUDGET),
             doc_id=doc.doc_id,
             raw_text=raw_text,
         )
-    except _MODEL_ERRORS:
-        await set_run_status(db, user_id, run.run_id, RunStatus.FAILED)
-        await db.commit()
+    except MODEL_ERRORS:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail="事实拆分失败，请稍后重试"
         ) from None
-
-    doc.sections_json = [section.model_dump(mode="json") for section in result.sections]
-    items = await drafts.add_extracted(
-        db, user_id, result.facts, result.criteria, result.education
-    )
-    await finish_product(db, user_id, run.run_id)
-    draft = await drafts.read_draft(db, user_id)
+    except RunAlreadyFinishedError as error:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail={"status": error.status}) from error
+    await complete_reserved_product(db, run.run_id)
     output = ResumeOut(
         doc_id=doc.doc_id,
         run_id=run.run_id,
-        items=items,
-        criteria=drafts.draft_criteria_of(draft),
-        education=drafts.draft_educations_of(draft),
-        revision=drafts.revision_of(draft),
+        items=imported.items,
+        criteria=imported.criteria,
+        education=imported.education,
+        revision=imported.revision,
     )
     await save_snapshot(db, attempt, doc.doc_id, output, status.HTTP_201_CREATED)
     await db.commit()

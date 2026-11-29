@@ -4,13 +4,11 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from jobpilot.db.conversations import agent_input, find_conversation, set_job_binding
 from jobpilot.db.jobs import JobLockConflict, get_user_job, lock_job_for_binding
-from jobpilot.db.models import ActionStatus, AgentAction, AiRun, Conversation
-from jobpilot.services import drafts
+from jobpilot.db.models import ActionStatus, AgentAction, Conversation
 from jobpilot.services.agent.application_actions import undo_application
 from jobpilot.services.agent.arguments import EditResumeArgs, SetJobArgs, ShortText
 from jobpilot.services.agent.edit_request import (
@@ -37,6 +35,7 @@ from jobpilot.services.resume_versions import (
     load_resume,
     recheck,
     restore_snapshot,
+    run_facts,
     save_checked_version,
 )
 from jobpilot.services.rewriting import edit_bullet
@@ -101,17 +100,10 @@ def _bullet(content: ResumeContent, bullet_id: UUID) -> Bullet:
 async def _resume_facts(
     session: AsyncSession, user_id: UUID, run_id: UUID
 ) -> dict[UUID, GroundingFact]:
-    run = await session.scalar(
-        select(AiRun).where(
-            AiRun.user_id == user_id, AiRun.run_id == run_id, AiRun.kind == "tailor"
-        )
-    )
-    if run is None or run.fact_set_id is None:
-        raise ToolError("定制简历不存在", 404)
-    return {
-        fact.fact_id: GroundingFact.of(fact)
-        for fact in await drafts.facts_in(session, user_id, run.fact_set_id)
-    }
+    try:
+        return await run_facts(session, user_id, run_id)
+    except ResumeNotFoundError:
+        raise ToolError("定制简历不存在", 404) from None
 
 
 async def _checked_edit(

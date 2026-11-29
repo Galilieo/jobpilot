@@ -50,6 +50,7 @@ from jobpilot.services.resume_versions import (
     VersionConflictError,
     load_resume,
     reset_version,
+    run_facts,
     save_version,
     use_bullet_facts,
 )
@@ -330,16 +331,11 @@ async def _commit_edit(
 async def _run_facts(
     db: DbSession, user_id: UUID, run_id: UUID
 ) -> dict[UUID, GroundingFact]:
-    """这次改写运行固定的事实库版本；依据检查只认这一版。"""
-    fact_set_id = await db.scalar(
-        select(AiRun.fact_set_id).where(
-            AiRun.run_id == run_id, AiRun.user_id == user_id, AiRun.kind == "tailor"
-        )
-    )
-    if fact_set_id is None:
-        raise _not_found()
-    facts = await drafts.facts_in(db, user_id, fact_set_id)
-    return {fact.fact_id: GroundingFact.of(fact) for fact in facts}
+    """这次改写运行固定的事实库版本；运行不存在时按接口的 404 报。"""
+    try:
+        return await run_facts(db, user_id, run_id)
+    except ResumeNotFoundError:
+        raise _not_found() from None
 
 
 async def _resume_out(
