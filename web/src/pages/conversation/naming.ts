@@ -34,6 +34,8 @@ const TOOL_ACTION: Record<string, string> = {
   read_applications: '读取投递',
   update_application: '修改投递',
   delete_application: '删除投递',
+  use_facts_for_bullet: '改用事实原文',
+  reset_resume: '重置简历',
 }
 
 // 收起时概括用。读取类只写读了什么（read_job 按岗位个数另算），其余写完成后的短语。
@@ -68,6 +70,8 @@ const DONE_PHRASE: Record<string, string> = {
   delete_job: '删除了岗位',
   update_application: '改了投递记录',
   delete_application: '删除了投递记录',
+  use_facts_for_bullet: '改用了事实原文',
+  reset_resume: '重置了简历',
 }
 
 export function readObject(tool: string): string | null {

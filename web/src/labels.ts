@@ -217,6 +217,8 @@ export const AGENT_TOOL: Record<string, string> = {
   read_applications: '读取投递记录',
   update_application: '修改投递记录',
   delete_application: '删除投递记录',
+  use_facts_for_bullet: '改用事实原文',
+  reset_resume: '重置简历',
 }
 
 export const toolLabel = (tool: string): string => AGENT_TOOL[tool] ?? tool

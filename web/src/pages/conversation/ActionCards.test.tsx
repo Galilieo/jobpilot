@@ -782,3 +782,63 @@ describe('投递记录修改与删除卡', () => {
     expect(screen.queryByRole('button', { name: /撤\s?销/ })).not.toBeInTheDocument()
   })
 })
+
+describe('简历改用事实原文与重置卡', () => {
+  it('改用事实原文卡显示改前改后的正文，执行后可撤销', async () => {
+    const user = userEvent.setup()
+    const decide = vi.fn(async () => null)
+    const undo = vi.fn()
+    const card: AgentActionCard = {
+      ...base,
+      kind: 'confirmation',
+      tool: 'use_facts_for_bullet',
+      args: {
+        run_id: 'r1',
+        base_version_id: 'v1',
+        current_version: 1,
+        bullet_id: 'b1',
+        before_text: '负责运单查询接口的开发与缓存设计',
+        after_text: '负责运单查询接口，使用 Go 和 Redis 缓存热点运单',
+      },
+    }
+    renderWithProviders(
+      <>
+        <PendingCard card={card} title={title} decide={decide} />
+        <CardResult
+          tool={card.tool}
+          title={title}
+          outcome={{ state: 'decided', action: { ...card, status: 'executed', result: {} } }}
+          onUndo={undo}
+        />
+      </>,
+    )
+    expect(screen.getByText('改用事实原文')).toBeInTheDocument()
+    expect(screen.getByText('现在')).toBeInTheDocument()
+    expect(screen.getByText('改成事实原文')).toBeInTheDocument()
+    expect(screen.getByText('负责运单查询接口的开发与缓存设计')).toBeInTheDocument()
+    expect(screen.getByText('负责运单查询接口，使用 Go 和 Redis 缓存热点运单')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '确认改用' }))
+    expect(decide).toHaveBeenCalledWith({ decision: 'confirm' })
+    expect(screen.getByText('已改用事实原文，存为新版本')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /撤\s?销/ }))
+    expect(undo).toHaveBeenCalledOnce()
+  })
+
+  it('重置卡写明回到第几版、现在的修改留在历史里', async () => {
+    const user = userEvent.setup()
+    const decide = vi.fn(async () => null)
+    const card: AgentActionCard = {
+      ...base,
+      kind: 'confirmation',
+      tool: 'reset_resume',
+      args: { run_id: 'r1', base_version_id: 'v3', current_version: 3, reset_to_version: 1 },
+    }
+    renderWithProviders(<PendingCard card={card} title={title} decide={decide} />)
+    expect(screen.getByText('重置简历')).toBeInTheDocument()
+    expect(
+      screen.getByText(/恢复成系统生成的第 1 版内容.*现在是第 3 版.*留在历史版本里/),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '确认重置' }))
+    expect(decide).toHaveBeenCalledWith({ decision: 'confirm' })
+  })
+})

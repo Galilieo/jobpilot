@@ -367,6 +367,40 @@ function confirmationView(card: AgentActionCard, title: JobTitle): ConfirmationV
       reject: '不改了',
     }
   }
+  if (card.tool === 'use_facts_for_bullet') {
+    return {
+      kind: '改用事实原文',
+      body: (
+        <div className="before-after">
+          <div>
+            <small>现在</small>
+            <del>{String(args.before_text ?? '')}</del>
+          </div>
+          <div className="is-after">
+            <small>改成事实原文</small>
+            <p>{String(args.after_text ?? '')}</p>
+          </div>
+        </div>
+      ),
+      confirm: '确认改用',
+      reject: '不改了',
+    }
+  }
+  if (card.tool === 'reset_resume') {
+    return {
+      kind: '重置简历',
+      body: (
+        <div className="action-card-content">
+          <p>
+            把这份定制简历恢复成系统生成的第 {String(args.reset_to_version)} 版内容，存为新版本
+            （现在是第 {String(args.current_version)} 版）；之前的修改都留在历史版本里。
+          </p>
+        </div>
+      ),
+      confirm: '确认重置',
+      reject: '不重置',
+    }
+  }
   if (card.tool === 'update_job_fields') {
     return {
       kind: '修改岗位字段',
@@ -917,6 +951,8 @@ function executedText(tool: string, result: Record<string, unknown>, title: JobT
     const value = typeof result.value === 'string' ? result.value : '默认'
     return `已更新写作偏好：${label}为「${value}」`
   }
+  if (tool === 'use_facts_for_bullet') return '已改用事实原文，存为新版本'
+  if (tool === 'reset_resume') return '已重置简历，存为新版本'
   if (tool === 'update_job_fields') {
     return jobId ? (
       <>

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from jobpilot.db.conversations import agent_input, find_conversation, set_job_binding
 from jobpilot.db.jobs import JobLockConflict, get_user_job, lock_job_for_binding
-from jobpilot.db.models import ActionStatus, AgentAction, Conversation
+from jobpilot.db.models import ActionStatus, AgentAction, Conversation, TailoredBullet
 from jobpilot.services.agent.application_actions import (
     apply_application_delete,
     apply_application_update,
@@ -30,6 +30,11 @@ from jobpilot.services.agent.job_edit_actions import (
 from jobpilot.services.agent.job_note_actions import apply_job_note, undo_job_note
 from jobpilot.services.agent.memory_actions import apply_memory_card, undo_memory
 from jobpilot.services.agent.resume_header_actions import PreparedHeader, apply_header
+from jobpilot.services.agent.resume_version_actions import (
+    PreparedVersionEdit,
+    apply_reset,
+    apply_use_facts,
+)
 from jobpilot.services.agent.types import Payload, ToolContext, ToolError
 from jobpilot.services.grounding import GroundingFact, organizations_of
 from jobpilot.services.jobs import effective_parsed_job
@@ -65,9 +70,13 @@ class PreparedResume(BaseModel):
 
 
 # 卡片固定了底稿版本的简历写入：确认前核对版本没被别处改过。
-RESUME_VERSION_TOOLS: dict[str, type[PreparedResume] | type[PreparedHeader]] = {
+RESUME_VERSION_TOOLS: dict[
+    str, type[PreparedResume] | type[PreparedHeader] | type[PreparedVersionEdit]
+] = {
     "edit_resume_item": PreparedResume,
     "edit_resume_header": PreparedHeader,
+    "use_facts_for_bullet": PreparedVersionEdit,
+    "reset_resume": PreparedVersionEdit,
 }
 
 
@@ -88,10 +97,17 @@ def bind_job(conversation: Conversation, job_id: UUID | None) -> JobChange:
     return JobChange(job_id=job_id, previous_job_id=previous, applied_revision=revision)
 
 
+class BulletDecisionUndo(BaseModel):
+    bullet_id: UUID
+    previous_decision: str | None
+
+
 class ResumeUndo(BaseModel):
     run_id: UUID
     previous_version_id: UUID
     applied_version_id: UUID
+    # 改用事实原文的条目：撤销时恢复它原来「接受 / 放弃改写」的标记。
+    bullet: BulletDecisionUndo | None = None
 
 
 @dataclass(frozen=True)
@@ -320,6 +336,14 @@ async def _apply_application_delete(
     return AppliedAction(*await apply_application_delete(session, action))
 
 
+async def _apply_use_facts(session: AsyncSession, action: AgentAction) -> AppliedAction:
+    return AppliedAction(*await apply_use_facts(session, action))
+
+
+async def _apply_reset(session: AsyncSession, action: AgentAction) -> AppliedAction:
+    return AppliedAction(*await apply_reset(session, action))
+
+
 async def _apply_publish(session: AsyncSession, action: AgentAction) -> AppliedAction:
     return AppliedAction(*await apply_publish(session, action))
 
@@ -332,6 +356,8 @@ async def apply_write(session: AsyncSession, action: AgentAction) -> Payload:
         "set_current_job": _apply_job,
         "edit_resume_item": _apply_resume,
         "edit_resume_header": _apply_header,
+        "use_facts_for_bullet": _apply_use_facts,
+        "reset_resume": _apply_reset,
         "add_job_note": _apply_job_note,
         "update_job_fields": _apply_job_fields,
         "delete_job": _apply_job_delete,
@@ -396,6 +422,10 @@ async def _undo_resume(
         )
     except (VersionConflictError, ResumeNotFoundError):
         raise ToolError("简历版本已变更，无法撤销", 409) from None
+    if change.bullet is not None:
+        row = await session.get(TailoredBullet, change.bullet.bullet_id)
+        if row is not None:
+            row.user_decision = change.bullet.previous_decision
     return {"version_id": str(loaded.version.resume_version_id)}
 
 
@@ -409,6 +439,8 @@ async def undo_write(session: AsyncSession, action: AgentAction) -> Payload:
         "ask_user": _undo_job,
         "edit_resume_item": _undo_resume,
         "edit_resume_header": _undo_resume,
+        "use_facts_for_bullet": _undo_resume,
+        "reset_resume": _undo_resume,
         "remember": undo_memory,
         "record_application": undo_application,
         "update_application": undo_application_update,

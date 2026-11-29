@@ -59,6 +59,12 @@ from jobpilot.services.agent.memory_actions import (
     record_memory,
 )
 from jobpilot.services.agent.resume_header_actions import EditHeaderArgs, prepare_header
+from jobpilot.services.agent.resume_version_actions import (
+    ResetResumeArgs,
+    UseFactsArgs,
+    prepare_reset,
+    prepare_use_facts,
+)
 from jobpilot.services.agent.types import (
     Payload,
     ToolArgs,
@@ -270,6 +276,25 @@ TOOLS = {
             "须用户确认",
             EditHeaderArgs,
             prepare_header,
+            undoable=True,
+        ),
+        _register(
+            "use_facts_for_bullet",
+            ToolCategory.WRITE,
+            "把定制简历的一条条目改用事实原文（放弃模型改写），存为新版本，须用户确认；"
+            "卡片显示改前改后的正文。条目取自 read_resume 的 bullet_id，"
+            "用户说「第 N 条」时 N 就是它的 bullet_no",
+            UseFactsArgs,
+            prepare_use_facts,
+            undoable=True,
+        ),
+        _register(
+            "reset_resume",
+            ToolCategory.WRITE,
+            "把定制简历重置回系统生成的第一版，存为新版本，须用户确认；"
+            "之前的修改都留在历史版本里。用户说重置、恢复成原来的样子时用",
+            ResetResumeArgs,
+            prepare_reset,
             undoable=True,
         ),
         _register(
