@@ -886,6 +886,69 @@ async def test_added_fact_responsibility_is_grounded_or_requires_review(
     assert await published_texts(async_client) == [text]
 
 
+NOTICE_QUESTION = f"「{EXPERIENCE}」里写消息通知那条，你是主导、负责还是参与？"
+
+
+@pytest.mark.parametrize(
+    ("question", "answer", "expected_role", "expected_reasons"),
+    [
+        (NOTICE_QUESTION, "负责", "own", []),
+        (
+            NOTICE_QUESTION,
+            "都可以",
+            "own",
+            ["responsibility_unsupported"],
+        ),
+        # 问题没点出是哪段经历：回答对不上这条事实，不采用。
+        ("这条你是主导、负责还是参与？", "负责", "own", ["responsibility_unsupported"]),
+    ],
+)
+async def test_card_answer_settles_an_added_facts_responsibility(
+    async_client: httpx.AsyncClient,
+    question: str,
+    answer: str,
+    expected_role: str,
+    expected_reasons: list[str],
+) -> None:
+    """新增时没说职责、Agent 接着在卡上问：用户的回答要能写进这一条。"""
+    path = await start(async_client)
+    text, quote = "写了消息通知", "我还写了运单状态变更的消息通知"
+    add = {**FABRICATED, "experience": EXPERIENCE, "text": text, "quote": quote}
+    del add["responsibility"]
+    upstream = Upstream(
+        [
+            [("edit_fact_draft", add)],
+            [("ask_user", {"questions": [question]})],
+            "已更新。",
+        ]
+    )
+
+    async def work() -> None:
+        card = card_of(await send(async_client, path, f"{quote}。"))
+        (item,) = (await library(async_client))["draft"]["items"]
+        assert item["review_reasons"] == ["responsibility_unsupported"]
+        # 模型拿着卡上的回答改这一条；它填的职责只是建议，以回答为准。
+        edit = {
+            "operation": "edit",
+            "lineage_id": item["lineage_id"],
+            "responsibility": "own",
+            "expected_revision": 1,
+        }
+        upstream.steps.insert(0, [("edit_fact_draft", edit)])
+        (asked,) = card["args"]["questions"]
+        await decide(
+            async_client,
+            path,
+            card,
+            {"decision": "confirm", "answers": {asked["question_id"]: answer}},
+        )
+
+    await run_with(async_client, upstream, work)
+    (updated,) = (await library(async_client))["draft"]["items"]
+    assert updated["responsibility"] == expected_role
+    assert updated["review_reasons"] == expected_reasons
+
+
 @pytest.mark.parametrize(
     ("quote", "expected_role", "expected_status"),
     [(None, "lead", "pending"), ("我负责这个功能", "own", "confirmed")],

@@ -604,6 +604,18 @@ async def _find_published(
     return await db.scalar(query)
 
 
+async def fact_experience(
+    db: AsyncSession, user_id: UUID, lineage_id: UUID
+) -> str | None:
+    """这条事实所属的经历：先找草稿，再找草稿基准版本里已发布的。"""
+    draft = await lock_draft(db, user_id)
+    item = _find(items_of(draft), lineage_id)
+    if item is not None:
+        return item.experience
+    published = await _find_published(db, draft, lineage_id)
+    return published.experience if published is not None else None
+
+
 async def _find_published_criterion(
     db: AsyncSession, draft: FactDraft, field: CriterionField
 ) -> FactSetCriterion | None:

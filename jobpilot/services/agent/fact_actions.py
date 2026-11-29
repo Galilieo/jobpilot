@@ -418,7 +418,7 @@ async def _operate(
     db, user_id = session, context.agent.user_id
     match args.operation:
         case "add" | "edit":
-            return await _write_fact(session, args, user_id, revision)
+            return await _write_fact(session, context, args, revision)
         case "delete":
             lineage_id = _required(
                 args.lineage_id, "delete 需要事实条目的 ID（lineage_id）"
@@ -514,9 +514,10 @@ def _required(value: Any, hint: str) -> Any:
 
 
 async def _write_fact(
-    session: AsyncSession, args: EditFactDraftArgs, user_id: UUID, revision: int
+    session: AsyncSession, context: ToolContext, args: EditFactDraftArgs, revision: int
 ) -> Payload:
-    """新增或编辑单条事实，职责优先采用已核对的用户原话。"""
+    """新增或编辑单条事实。职责只认用户的说法：本轮正文原话，编辑时也认本轮提问卡的回答。"""
+    user_id = context.agent.user_id
     stated = _responsibility_in(args.quote) if args.quote else None
     if args.operation == "add":
         fact = _validated(
@@ -540,6 +541,8 @@ async def _write_fact(
         )
     else:
         lineage_id = _required(args.lineage_id, "edit 需要事实条目的 ID（lineage_id）")
+        if args.responsibility is not None and stated is None:
+            stated = await _card_answer_for_fact(session, context.agent, lineage_id)
         item = await drafts.edit_fact(
             session,
             user_id,
@@ -557,6 +560,17 @@ async def _write_fact(
             and stated is None,
         )
     return _fact_result(args.operation, item)
+
+
+async def _card_answer_for_fact(
+    session: AsyncSession, agent: AgentDeps, lineage_id: UUID
+) -> Responsibility | None:
+    """新增时没说职责、随后在卡上问了：问题点出这条所属的经历，回答才算数。"""
+    experience = await drafts.fact_experience(session, agent.user_id, lineage_id)
+    if experience is None:
+        return None  # 条目不存在，交给 edit_fact 报 404
+    _, level = await _card_responsibility(session, agent, experience)
+    return level
 
 
 def _fact_result(operation: str, item: DraftItem) -> Payload:
