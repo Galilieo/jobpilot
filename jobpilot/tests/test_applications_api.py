@@ -255,7 +255,11 @@ async def test_second_application_and_stage_events_determine_job_stage(
     assert (await async_client.get(f"/api/jobs/{job_id}")).json()[
         "stage"
     ] == "interviewing"
-    assert (await async_client.get("/api/jobs")).json()[0]["stage"] == "interviewing"
+    # 列表按更新时间倒序，同一事务里建的两个岗位时间相同、先后不定，按 ID 取这一行。
+    listed = {
+        item["job_id"]: item for item in (await async_client.get("/api/jobs")).json()
+    }
+    assert listed[job_id]["stage"] == "interviewing"
     board = (await async_client.get("/api/overview")).json()["board"]
     assert board["applied"][0]["stage"] == "interviewing"
     archived = await async_client.put(f"/api/jobs/{job_id}", json={"archived": True})
