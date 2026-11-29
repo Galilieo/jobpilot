@@ -15,7 +15,8 @@ import {
 import { Button, Typography } from 'antd'
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { toolLabel } from '../../labels'
+import type { CriterionField, Responsibility } from '../../api/types'
+import { CRITERION_LABEL, RESPONSIBILITY, formatCriterion, toolLabel } from '../../labels'
 import { formatTotalDuration, toolAction } from './naming'
 import {
   describeSteps,
@@ -132,11 +133,50 @@ export interface RecordControls {
   onUndo: (id: string) => void
 }
 
-const recordTools = new Set(['remember', 'forget', 'set_writing_preference'])
+const memoryTools = new Set(['remember', 'forget', 'set_writing_preference'])
 const preferenceLabels: Record<string, string> = {
   tone: '语气',
   bullet_length: '每条长度',
   tech_terms: '技术名写法',
+}
+const draftOperation: Record<string, string> = {
+  add: '新增了事实',
+  edit: '修改了事实',
+  delete: '删除了草稿里的',
+  set_responsibility: '记下了职责归属',
+  edit_criterion: '修改了求职条件',
+  delete_criterion: '删除了求职条件',
+  add_education: '补充了教育经历',
+  edit_education: '修改了教育经历',
+  delete_education: '删除了教育经历',
+}
+
+/** 事实库草稿的一步改动：做了什么、改的是哪一条。 */
+function draftEdit(detail: Record<string, unknown>): { label: string; text: string } {
+  const operation = String(detail.operation ?? '')
+  const experience = typeof detail.experience === 'string' ? `${detail.experience}：` : ''
+  if (operation === 'set_responsibility') {
+    return {
+      label: draftOperation[operation],
+      text: `${experience}${RESPONSIBILITY[detail.responsibility as Responsibility] ?? ''}`,
+    }
+  }
+  if (operation.endsWith('criterion')) {
+    const field = String(detail.field) as CriterionField
+    return {
+      label: draftOperation[operation],
+      text: `${CRITERION_LABEL[field] ?? field}：${formatCriterion(
+        field,
+        detail.int_value as number | null,
+        detail.text_value as string | null,
+        detail.list_value as string[] | null,
+      )}`,
+    }
+  }
+  return {
+    label: draftOperation[operation] ?? '改了事实库草稿',
+    text: `${experience}${String(detail.text ?? detail.school ?? '')}`,
+  }
 }
 
 function RecordStep({
@@ -150,12 +190,13 @@ function RecordStep({
   const detail = result?.detail as Record<string, unknown> | undefined
   const actionId = typeof detail?.action_id === 'string' ? detail.action_id : null
   const undone = actionId && controls?.undone.includes(actionId)
+  const isDraft = step.tool === 'edit_fact_draft'
   let text = String(detail?.content ?? '')
   if (step.tool === 'set_writing_preference') {
     const label = preferenceLabels[String(detail?.field)] ?? '写作偏好'
     text = `${label}为「${String(detail?.value ?? '默认')}」`
   }
-  const label =
+  let label =
     result?.status === 'exists'
       ? '已存在'
       : step.tool === 'forget'
@@ -163,6 +204,12 @@ function RecordStep({
         : step.tool === 'set_writing_preference'
           ? '已更新写作偏好'
           : '已记住'
+  if (isDraft && detail) {
+    // 改草稿是自动执行的，这里就是把「记了什么」告诉用户，并给出撤销入口。
+    const edit = draftEdit(detail)
+    label = edit.label
+    text = edit.text
+  }
 
   return (
     <li className="tool-step">
@@ -170,11 +217,14 @@ function RecordStep({
       <span>
         {label}：{text}
       </span>
+      {isDraft && <Link to="/me?tab=facts">去「我的 → 经历」查看</Link>}
       {typeof detail?.quote === 'string' && (
         <Typography.Text type="secondary">你说的「{detail.quote}」</Typography.Text>
       )}
       {undone ? (
-        <Typography.Text type="secondary">已撤销（下一轮起生效）</Typography.Text>
+        <Typography.Text type="secondary">
+          {isDraft ? '已撤销' : '已撤销（下一轮起生效）'}
+        </Typography.Text>
       ) : (
         actionId &&
         controls && (
@@ -193,6 +243,9 @@ function RecordStep({
   )
 }
 
+// 自动执行、但记下了可撤销改动的步骤：记忆和事实库草稿。它们不出卡，所以单独列出来。
+const autoRecordTools = new Set([...memoryTools, 'edit_fact_draft'])
+
 export function ToolSteps({
   steps,
   title,
@@ -202,15 +255,24 @@ export function ToolSteps({
   title?: JobTitle
   records?: RecordControls
 }): ReactElement {
-  const recordSteps = steps.filter(
-    (step) => recordTools.has(step.tool) && step.status === 'success' && step.result?.detail,
+  const recorded = steps.filter(
+    (step) => autoRecordTools.has(step.tool) && step.status === 'success' && step.result?.detail,
   )
-  const otherSteps = steps.filter((step) => !recordSteps.includes(step))
+  const otherSteps = steps.filter((step) => !recorded.includes(step))
+  const memorySteps = recorded.filter((step) => memoryTools.has(step.tool))
+  const draftSteps = recorded.filter((step) => step.tool === 'edit_fact_draft')
   return (
     <>
-      {recordSteps.length > 0 && (
+      {memorySteps.length > 0 && (
         <ul className="tool-step-list" aria-label="记忆更新">
-          {recordSteps.map((step) => (
+          {memorySteps.map((step) => (
+            <RecordStep key={step.key} step={step} controls={records} />
+          ))}
+        </ul>
+      )}
+      {draftSteps.length > 0 && (
+        <ul className="tool-step-list" aria-label="事实库草稿更新">
+          {draftSteps.map((step) => (
             <RecordStep key={step.key} step={step} controls={records} />
           ))}
         </ul>

@@ -560,6 +560,20 @@ def _check_revision(draft: FactDraft, expected_revision: int | None) -> None:
         raise DraftRevisionConflictError(draft.revision)
 
 
+async def require_revision(db: AsyncSession, user_id: UUID, expected: int) -> FactDraft:
+    """锁住草稿行并核对修订号；之后同一事务里的草稿操作不必再带修订号。"""
+    draft = await lock_draft(db, user_id)
+    _check_revision(draft, expected)
+    return draft
+
+
+def can_take_effect(item: DraftItem | DraftCriterion | DraftEducation) -> bool:
+    """发布时这条能不能生效：原文校验没过、职责还没回答的不能，只能改写或删除。"""
+    if item.blocked:
+        return False
+    return ReviewReason.RESPONSIBILITY_UNSTATED not in item.review_reasons
+
+
 def _find(items: list[DraftItem], lineage_id: UUID) -> DraftItem | None:
     return next((item for item in items if item.lineage_id == lineage_id), None)
 

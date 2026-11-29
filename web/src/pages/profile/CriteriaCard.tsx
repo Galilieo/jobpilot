@@ -13,7 +13,7 @@ import { facts } from '../../api/endpoints'
 import type { CriterionField, DraftCriterion, PublishedCriterion } from '../../api/types'
 import { HoverRow } from '../../components/HoverRow'
 import { UserFilledTag } from '../../components/UserFilledTag'
-import { CRITERION_LABEL, ITEM_STATUS, REVIEW_REASON } from '../../labels'
+import { CRITERION_LABEL, ITEM_STATUS, REVIEW_REASON, formatCriterion } from '../../labels'
 
 const FIELDS: readonly CriterionField[] = [
   'onsite_days_per_week',
@@ -22,19 +22,6 @@ const FIELDS: readonly CriterionField[] = [
   'target_direction',
   'preferred_cities',
 ]
-
-function formatValue(
-  field: CriterionField,
-  intVal: number | null,
-  textVal: string | null,
-  listVal?: string[] | null,
-): string {
-  if (field === 'onsite_days_per_week' && intVal !== null) return `${intVal} 天/周`
-  if (field === 'internship_months' && intVal !== null) return `${intVal} 个月`
-  if (textVal) return textVal
-  if (listVal?.length) return listVal.join('、')
-  return '未填写'
-}
 
 export function CriteriaCard({
   published,
@@ -107,7 +94,7 @@ export function CriteriaCard({
           const invalidCities =
             cityList && (cityList.length > 5 || cityList.some((city) => [...city].length > 20))
           const formatted = current
-            ? formatValue(field, current.int_value, current.text_value, current.list_value)
+            ? formatCriterion(field, current.int_value, current.text_value, current.list_value)
             : '未填写'
 
           const primaryAction = isPending ? (

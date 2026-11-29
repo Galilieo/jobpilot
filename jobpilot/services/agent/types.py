@@ -53,6 +53,8 @@ class DecisionIn(BaseModel):
     decision: Decision
     answers: dict[str, AnswerText] | None = Field(default=None, max_length=10)
     job_choice: JobChoice | None = None
+    # 发布事实库的卡片：勾选生效的条目。事实和教育用 ID，求职条件用字段名。
+    item_ids: list[str] | None = Field(default=None, max_length=200)
 
 
 class ToolCall(TypedDict):

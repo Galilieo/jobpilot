@@ -48,6 +48,7 @@ from jobpilot.services.agent.compaction import (
 from jobpilot.services.agent.context import serialize
 from jobpilot.services.agent.graph import build_agent_graph
 from jobpilot.services.agent.questions import load_question_card
+from jobpilot.services.agent.tools import TOOLS
 from jobpilot.services.agent.types import AgentDeps, Payload
 from jobpilot.services.agent.window_messages import CurrentInputOverflow
 from jobpilot.services.llm_gateway import DailyModelQuotaError
@@ -134,6 +135,9 @@ def card_payload(action: AgentAction) -> Payload:
         "args": args,
         "status": action.status,
         "kind": "question" if asks_question else "confirmation",
+        # 界面据此显示撤销入口；写在工具注册表上，不在这里再列一份名单。
+        # 已经下线的工具没有标注，按不能撤销处理。
+        "undoable": TOOLS[action.tool].undoable if action.tool in TOOLS else False,
     }
 
 

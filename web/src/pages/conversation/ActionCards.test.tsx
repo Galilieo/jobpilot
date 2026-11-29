@@ -6,7 +6,8 @@ import { jsonResponse, stubFetch } from '../../test/fetchMock'
 import { renderWithProviders } from '../../test/render'
 import { CardResult, PendingCard, SKIPPED_ANSWER } from './ActionCards'
 
-const base = { action_id: 'a1', run_id: 'r1', status: 'pending' as const }
+// 服务端按工具标注给出 undoable；这里默认按可撤销，个别测试单独覆盖。
+const base = { action_id: 'a1', run_id: 'r1', status: 'pending' as const, undoable: true }
 const title = () => '后端实习生'
 
 describe('确认卡', () => {
@@ -431,4 +432,160 @@ it('简历页头修改卡显示改前改后，执行后可撤销', async () => {
   expect(screen.getByText('已修改简历页头，存为新版本')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: /撤\s?销/ }))
   expect(undo).toHaveBeenCalled()
+})
+
+const publishEntry = (overrides: Record<string, unknown>): Record<string, unknown> => ({
+  change: 'add',
+  kind: 'action',
+  responsibility: 'own',
+  text: '',
+  before: null,
+  source: 'resume',
+  source_quote: null,
+  review_reasons: [],
+  selectable: true,
+  default_checked: true,
+  ...overrides,
+})
+
+function publishCard(): AgentActionCard {
+  return {
+    ...base,
+    kind: 'confirmation',
+    tool: 'publish_facts',
+    args: {
+      base_fact_set_id: null,
+      base_version: null,
+      expected_revision: 2,
+      kept: 3,
+      groups: [
+        {
+          experience: '课程排班面板',
+          section: 'project',
+          items: [
+            publishEntry({
+              lineage_id: 'f1',
+              text: '实现按周次筛选课程的功能',
+              source_quote: '负责实现按周次筛选课程的功能',
+            }),
+            publishEntry({
+              lineage_id: 'f2',
+              text: '响应时间降低 50%',
+              review_reasons: ['number_not_in_quote'],
+              default_checked: false,
+            }),
+            publishEntry({
+              lineage_id: 'f3',
+              text: '主导了缓存重构',
+              review_reasons: ['quote_not_found'],
+              selectable: false,
+              default_checked: false,
+            }),
+            publishEntry({
+              lineage_id: 'f4',
+              change: 'edit',
+              text: '整理接口文档',
+              before: '整理了接口文档',
+            }),
+          ],
+        },
+      ],
+      criteria: [publishEntry({ field: 'onsite_days_per_week', int_value: 3, source: 'user' })],
+      education: [],
+    },
+  }
+}
+
+describe('发布事实库卡', () => {
+  it('按经历分组列出改动和出处，带原因的默认不勾，不能生效的不能勾', () => {
+    renderWithProviders(<PendingCard card={publishCard()} title={title} decide={vi.fn()} />)
+
+    expect(screen.getByText('发布事实库')).toBeInTheDocument()
+    expect(screen.getByText('第一次发布')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '课程排班面板' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '求职条件' })).toBeInTheDocument()
+    expect(screen.getByText('出处：负责实现按周次筛选课程的功能')).toBeInTheDocument()
+    expect(screen.getByText('数字和原文对不上')).toBeInTheDocument()
+    expect(screen.getByText(/整理了接口文档/)).toBeInTheDocument()
+    expect(screen.getByText(/整理接口文档/)).toBeInTheDocument()
+    expect(screen.getByText(/每周可到岗天数：3 天\/周/)).toBeInTheDocument()
+    expect(screen.getByText('另有 3 条沿用当前版本')).toBeInTheDocument()
+
+    const clean = screen.getByRole('checkbox', { name: /实现按周次筛选课程的功能/ })
+    const flagged = screen.getByRole('checkbox', { name: /响应时间降低 50%/ })
+    const lost = screen.getByRole('checkbox', { name: /主导了缓存重构/ })
+    expect(clean).toBeChecked()
+    // 带核对原因的条目要用户逐条勾选才生效。
+    expect(flagged).not.toBeChecked()
+    expect(flagged).toBeEnabled()
+    // 原文里找不到的条目不能勾。
+    expect(lost).toBeDisabled()
+    expect(lost).not.toBeChecked()
+  })
+
+  it('确认时只提交勾选的条目；一条都没勾时不能确认', async () => {
+    const user = userEvent.setup()
+    const decide = vi.fn(async () => null)
+    renderWithProviders(<PendingCard card={publishCard()} title={title} decide={decide} />)
+
+    await user.click(screen.getByRole('checkbox', { name: /实现按周次筛选课程的功能/ }))
+    await user.click(screen.getByRole('checkbox', { name: /响应时间降低 50%/ }))
+    const confirm = screen.getByRole('button', { name: '发布选中的 3 条' })
+    await user.click(confirm)
+    expect(decide).toHaveBeenCalledWith({
+      decision: 'confirm',
+      item_ids: ['f2', 'f4', 'onsite_days_per_week'],
+    })
+
+    decide.mockClear()
+    renderWithProviders(<PendingCard card={publishCard()} title={title} decide={decide} />)
+    for (const name of [/实现按周次筛选课程的功能/, /整理接口文档/, /3 天\/周/]) {
+      await user.click(screen.getAllByRole('checkbox', { name })[1])
+    }
+    expect(screen.getByRole('button', { name: '没有选中任何条目' })).toBeDisabled()
+    expect(decide).not.toHaveBeenCalled()
+  })
+
+  it('执行后显示版本和入口，可撤销', async () => {
+    const user = userEvent.setup()
+    const undo = vi.fn()
+    const card = publishCard()
+    renderWithProviders(
+      <CardResult
+        tool={card.tool}
+        title={title}
+        outcome={{
+          state: 'decided',
+          action: { ...card, status: 'executed', result: { version: 1, facts: 3 } },
+        }}
+        onUndo={undo}
+      />,
+    )
+    expect(screen.getByText(/已发布事实库第 1 版/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '去「我的 → 经历」查看' })).toHaveAttribute(
+      'href',
+      '/me?tab=facts',
+    )
+    await user.click(screen.getByRole('button', { name: /撤\s?销/ }))
+    expect(undo).toHaveBeenCalledOnce()
+  })
+
+  it('服务端标注为不可撤销的工具，执行后不显示撤销', () => {
+    const card: AgentActionCard = {
+      ...base,
+      kind: 'confirmation',
+      tool: 'delete_job',
+      undoable: false,
+      args: { job_id: 'j1' },
+    }
+    renderWithProviders(
+      <CardResult
+        tool={card.tool}
+        title={title}
+        outcome={{ state: 'decided', action: { ...card, status: 'executed', result: {} } }}
+        onUndo={vi.fn()}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: /撤\s?销/ })).not.toBeInTheDocument()
+  })
 })

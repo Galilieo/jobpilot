@@ -47,7 +47,7 @@ class PreparedHeader(BaseModel):
     base_version_id: UUID
 
 
-def _requested_this_turn(message: Message | None, quote: str) -> bool:
+def requested_this_turn(message: Message | None, quote: str) -> bool:
     # 原话只认本轮正文；附件里的文字可能是 JD 或别人写的，不能当用户的要求。
     if message is None or quote not in message.content:
         return False
@@ -67,7 +67,7 @@ async def prepare_header(context: ToolContext, args: EditHeaderArgs) -> Payload:
     header = loaded.content.header
     if args.line >= len(header):
         raise ToolError(f"页头只有 {len(header)} 行，没有第 {args.line} 行", 404)
-    if context.message_used_as_jd or not _requested_this_turn(message, args.quote):
+    if context.message_used_as_jd or not requested_this_turn(message, args.quote):
         raise ToolError("页头修改须引用本轮你提出修改的原话", 422)
     return PreparedHeader(
         run_id=args.run_id,

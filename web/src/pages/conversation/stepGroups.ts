@@ -175,6 +175,24 @@ function factsLine(detail: Detail): string {
   return parts.join(' · ') + waiting
 }
 
+function importLines(detail: Detail): DetailLine[] {
+  return [
+    {
+      key: 'extracted',
+      text: `拆出 ${count(detail.extracted)} 条事实，${count(detail.needs_review)} 条要核对`,
+    },
+  ]
+}
+
+function draftLines(detail: Detail): DetailLine[] {
+  return [
+    {
+      key: 'draft',
+      text: `草稿 ${count(detail.items)} 条，${count(detail.pending)} 条待确认 · 修订号 ${count(detail.revision)}`,
+    },
+  ]
+}
+
 function reportLines(detail: Detail): DetailLine[] {
   const gaps = Array.isArray(detail.main_gaps) ? detail.main_gaps.filter((gap) => text(gap)) : []
   return [
@@ -225,6 +243,10 @@ export function detailLines(group: StepGroup): DetailLine[] {
       return jobLines(group)
     case 'read_facts':
       return last ? [{ key: 'facts', text: factsLine(last) }] : []
+    case 'read_fact_draft':
+      return last ? draftLines(last) : []
+    case 'import_resume':
+      return last ? importLines(last) : []
     case 'read_match_report':
       return last ? reportLines(last) : []
     case 'read_resume':

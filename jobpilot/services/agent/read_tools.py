@@ -141,6 +141,75 @@ async def read_facts(context: ToolContext, args: FactsArgs) -> Payload:
     }
 
 
+def _draft_item_view(item: drafts.DraftItem) -> Payload:
+    """给模型看的草稿条目：够用来改和发布，不带原文位置。"""
+    return {
+        "lineage_id": str(item.lineage_id),
+        "status": item.status,
+        "experience": item.experience,
+        "section": item.section,
+        "kind": item.kind,
+        "responsibility": item.responsibility,
+        "text": item.text,
+        "source": item.source,
+        "review_reasons": item.review_reasons,
+    }
+
+
+def _draft_criterion_view(item: drafts.DraftCriterion) -> Payload:
+    return {
+        "field": item.field,
+        "status": item.status,
+        "int_value": item.int_value,
+        "text_value": item.text_value,
+        "list_value": item.list_value,
+        "source": item.source,
+        "review_reasons": item.review_reasons,
+    }
+
+
+def _draft_education_view(item: drafts.DraftEducation) -> Payload:
+    return {
+        "education_id": str(item.education_id),
+        "status": item.draft_status,
+        "school": item.school,
+        "major": item.major,
+        "degree": item.degree,
+        "enrollment": item.status,
+        "start_text": item.start_text,
+        "end_text": item.end_text,
+        "source": item.source,
+        "review_reasons": item.review_reasons,
+    }
+
+
+async def read_fact_draft(context: ToolContext, args: ToolArgs) -> Payload:
+    """读事实库草稿：每条的状态、核对原因和修订号。改草稿、发布之前先读这里。"""
+    async with context.agent.sessions() as session:
+        draft = await drafts.read_draft(session, context.agent.user_id)
+    if draft is None:
+        return {
+            "revision": 0,
+            "base_fact_set_id": None,
+            "items": [],
+            "criteria": [],
+            "education": [],
+        }
+    return {
+        "revision": draft.revision,
+        "base_fact_set_id": (
+            str(draft.base_fact_set_id) if draft.base_fact_set_id else None
+        ),
+        "items": [_draft_item_view(item) for item in drafts.items_of(draft)],
+        "criteria": [
+            _draft_criterion_view(item) for item in drafts.draft_criteria_of(draft)
+        ],
+        "education": [
+            _draft_education_view(item) for item in drafts.draft_educations_of(draft)
+        ],
+    }
+
+
 async def read_match_report(context: ToolContext, args: MatchReportArgs) -> Payload:
     async with context.agent.sessions() as session:
         report = await session.scalar(

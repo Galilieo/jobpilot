@@ -30,6 +30,8 @@ interface AgentActionCardBase {
   run_id: string
   tool: string
   status: AgentActionStatus
+  // 服务端按工具标注给出：执行后能不能一步撤销。
+  undoable?: boolean
 }
 
 export type AgentJobChoice = 'new' | 'switch' | 'keep'
@@ -46,9 +48,16 @@ export type AgentActionCard = AgentActionCardBase &
 
 export type AgentDecision =
   | { decision: 'reject' }
-  | { decision: 'confirm'; answers?: never; job_choice?: never }
-  | { decision: 'confirm'; answers: Record<string, string>; job_choice?: never }
-  | { decision: 'confirm'; job_choice: AgentJobChoice; answers?: never }
+  | { decision: 'confirm'; item_ids?: never; answers?: never; job_choice?: never }
+  // 发布事实库的卡：只让勾选的条目生效。
+  | { decision: 'confirm'; item_ids: string[]; answers?: never; job_choice?: never }
+  | { decision: 'confirm'; answers: Record<string, string>; item_ids?: never; job_choice?: never }
+  | {
+      decision: 'confirm'
+      job_choice: AgentJobChoice
+      item_ids?: never
+      answers?: never
+    }
 
 export type AgentConfirmationStatus = 'waiting_decision' | 'decision_saved' | 'recovering'
 

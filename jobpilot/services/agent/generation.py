@@ -2,6 +2,7 @@
 
 import asyncio
 from hashlib import sha256
+from typing import Literal
 from uuid import UUID, uuid5
 
 from openai import APIError
@@ -49,7 +50,7 @@ from jobpilot.services.tailoring_store import TailorInputError
 from jobpilot.services.writing_preferences import writing_preferences_snapshot
 
 
-def _child_id(context: ToolContext) -> UUID:
+def child_run_id(context: ToolContext) -> UUID:
     return uuid5(context.agent.run_id, context.call["key"])
 
 
@@ -61,7 +62,7 @@ async def _finish(context: ToolContext, run_id: UUID, status: RunStatus) -> None
 async def _save_job(
     context: ToolContext, raw_text: str, content_hash: str, parsed: ParsedJob
 ) -> UUID:
-    user_id, run_id = context.agent.user_id, _child_id(context)
+    user_id, run_id = context.agent.user_id, child_run_id(context)
     async with context.agent.sessions.begin() as session:
         posting_id = await session.scalar(
             insert(JobPosting)
@@ -93,23 +94,23 @@ async def _save_job(
     return job_id
 
 
-async def _jd_source_text(context: ToolContext, args: ParseJobArgs) -> str:
+async def source_text(context: ToolContext, source: Literal["message"] | int) -> str:
     """引用只能指向本轮输入，返回服务端保存的原文。"""
     agent = context.agent
     async with agent.sessions() as session:
         message = await agent_input(agent.user_id, session, agent.run_id)
     if message is None:
         raise ToolError("本轮消息不存在")
-    if args.source == "message":
+    if source == "message":
         return message.content
-    if args.source > len(message.attachments_json):
+    if source > len(message.attachments_json):
         raise ToolError("附件序号不属于本轮消息")
-    return message.attachments_json[args.source - 1]["text"]
+    return message.attachments_json[source - 1]["text"]
 
 
 async def parse_jd(context: ToolContext, args: ParseJobArgs) -> Payload:
-    user_id, run_id = context.agent.user_id, _child_id(context)
-    raw_text = normalize_text(await _jd_source_text(context, args)).strip()
+    user_id, run_id = context.agent.user_id, child_run_id(context)
+    raw_text = normalize_text(await source_text(context, args.source)).strip()
     if not raw_text:
         raise ToolError("请提供 JD 正文")
     content_hash = sha256(raw_text.encode("utf-8")).hexdigest()
@@ -136,12 +137,12 @@ async def parse_jd(context: ToolContext, args: ParseJobArgs) -> Payload:
         BudgetExhaustedError,
         DailyModelQuotaError,
     ) as error:
-        await _record_generation_failure(context, run_id, error)
+        await record_generation_failure(context, run_id, error)
         raise
     return {"job_id": str(job_id), "status": "succeeded"}
 
 
-async def _record_generation_failure(
+async def record_generation_failure(
     context: ToolContext, run_id: UUID, error: BaseException
 ) -> None:
     status = (
@@ -163,7 +164,7 @@ async def _match_report_id(
 
 
 async def match(context: ToolContext, args: JobArgs) -> Payload:
-    user_id, run_id = context.agent.user_id, _child_id(context)
+    user_id, run_id = context.agent.user_id, child_run_id(context)
     async with context.agent.sessions.begin() as session:
         existing = await _match_report_id(session, user_id, run_id)
         if existing is not None:
@@ -207,7 +208,7 @@ async def match(context: ToolContext, args: JobArgs) -> Payload:
         BudgetExhaustedError,
         DailyModelQuotaError,
     ) as error:
-        await _record_generation_failure(context, run_id, error)
+        await record_generation_failure(context, run_id, error)
         raise
     async with context.agent.sessions.begin() as session:
         report = add_match_report(
@@ -222,7 +223,7 @@ async def match(context: ToolContext, args: JobArgs) -> Payload:
 
 
 async def _prepare_tailor(context: ToolContext, args: TailorArgs) -> AiRun:
-    user_id, run_id = context.agent.user_id, _child_id(context)
+    user_id, run_id = context.agent.user_id, child_run_id(context)
     async with context.agent.sessions.begin() as session:
         existing = await session.scalar(
             select(AiRun).where(
@@ -293,7 +294,7 @@ async def tailor(context: ToolContext, args: TailorArgs) -> Payload:
             APIError,
             DailyModelQuotaError,
         ) as error:
-            await _record_generation_failure(context, run.run_id, error)
+            await record_generation_failure(context, run.run_id, error)
             raise
     async with context.agent.sessions() as session:
         finished = await session.get_one(AiRun, run.run_id)

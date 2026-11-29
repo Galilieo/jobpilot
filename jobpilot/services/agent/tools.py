@@ -2,7 +2,7 @@
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import cast
+from typing import Any, cast
 
 from openai.types.chat import ChatCompletionToolUnionParam
 from pydantic import ValidationError
@@ -28,6 +28,16 @@ from jobpilot.services.agent.conversation_search import (
     SearchConversationArgs,
     search_conversations,
 )
+from jobpilot.services.agent.fact_actions import (
+    EditFactDraftArgs,
+    ImportResumeArgs,
+    edit_fact_draft,
+    import_resume,
+)
+from jobpilot.services.agent.fact_publish_actions import (
+    PublishFactsArgs,
+    prepare_publish,
+)
 from jobpilot.services.agent.history import HistoryArgs, read_history
 from jobpilot.services.agent.job_note_actions import AddJobNoteArgs, prepare_job_note
 from jobpilot.services.agent.memory_actions import (
@@ -48,11 +58,15 @@ from jobpilot.services.agent.types import (
 
 @dataclass(frozen=True)
 class Tool:
+    # 类别决定程序怎么放行（见 ToolCategory）；下面两项说明这次调用的后果，
+    # 界面据此显示「可撤销」或「不可撤销」。思路同 MCP 的工具标注。
     name: str
     category: ToolCategory
     description: str
     arguments: type[ToolArgs]
     execute: Callable[[ToolContext, ToolArgs], Awaitable[Payload]]
+    deletes: bool = False  # 会删掉用户已有的数据；这类工具必须出确认卡
+    undoable: bool = False  # 执行后能不能一步撤销
 
     def parse_arguments(self, raw_arguments: str) -> ToolArgs:
         try:
@@ -72,9 +86,26 @@ class Tool:
             "function": {
                 "name": self.name,
                 "description": self.description,
-                "parameters": self.arguments.model_json_schema(),
+                "parameters": _compact_schema(self.arguments.model_json_schema()),
             },
         }
+
+
+def _compact_schema(node: Any) -> Any:
+    """去掉模型用不着的样板字段。
+
+    Pydantic 给每个属性都生成 title，可选字段还带一个为 null 的 default；它们不参与
+    校验，只是让每次请求都多带几千字节。工具越多，这笔固定开销越值得省。
+    """
+    if isinstance(node, dict):
+        return {
+            key: _compact_schema(value)
+            for key, value in node.items()
+            if key != "title" and not (key == "default" and value is None)
+        }
+    if isinstance(node, list):
+        return [_compact_schema(item) for item in node]
+    return node
 
 
 def _register[Args: ToolArgs](
@@ -83,11 +114,18 @@ def _register[Args: ToolArgs](
     description: str,
     arguments: type[Args],
     run: Callable[[ToolContext, Args], Awaitable[Payload]],
+    *,
+    deletes: bool = False,
+    undoable: bool = False,
 ) -> Tool:
+    # 删除是靠确认卡拦住的：标成会删东西的工具不是写入类，注册时就报错。
+    if deletes and category is not ToolCategory.WRITE:
+        raise ValueError(f"{name} 会删除数据，必须是写入类工具")
+
     async def execute(context: ToolContext, args: ToolArgs) -> Payload:
         return await run(context, cast(Args, args))
 
-    return Tool(name, category, description, arguments, execute)
+    return Tool(name, category, description, arguments, execute, deletes, undoable)
 
 
 async def _ask(_context: ToolContext, args: AskArgs) -> Payload:
@@ -161,6 +199,27 @@ TOOLS = {
             generation.parse_jd,
         ),
         _register(
+            "read_fact_draft",
+            ToolCategory.READ,
+            "读事实库草稿：每条事实、求职条件、教育的状态和核对原因，"
+            "以及修订号 revision。"
+            "改草稿（edit_fact_draft）和发布（publish_facts）之前先读，"
+            "条目 ID 和 expected_revision 都从这里取",
+            ToolArgs,
+            read_tools.read_fact_draft,
+        ),
+        _register(
+            "import_resume",
+            ToolCategory.GENERATE,
+            "把本轮的简历正文或附件保存并拆成事实草稿，"
+            "与「我的 → 经历」里上传简历是同一个流程；"
+            "只进草稿，要发布另外调用 publish_facts。"
+            "source 填 message 或附件序号，会花一次模型调用。"
+            "用户贴简历要建事实库、补充或更新经历时直接调用",
+            ImportResumeArgs,
+            import_resume,
+        ),
+        _register(
             "match_job",
             ToolCategory.GENERATE,
             "用已发布事实库和岗位要求生成匹配报告",
@@ -180,6 +239,7 @@ TOOLS = {
             "提议切换或解除当前岗位，须用户确认",
             SetJobArgs,
             actions.prepare_job,
+            undoable=True,
         ),
         _register(
             "edit_resume_item",
@@ -188,6 +248,7 @@ TOOLS = {
             "条目取自 read_resume，用户说「第 N 条」时 N 就是它的 bullet_no",
             EditResumeArgs,
             actions.prepare_resume,
+            undoable=True,
         ),
         _register(
             "edit_resume_header",
@@ -197,6 +258,7 @@ TOOLS = {
             "须用户确认",
             EditHeaderArgs,
             prepare_header,
+            undoable=True,
         ),
         _register(
             "record_application",
@@ -206,6 +268,7 @@ TOOLS = {
             "这时说明原因，不要调用",
             RecordApplicationArgs,
             prepare_application,
+            undoable=True,
         ),
         _register(
             "add_job_note",
@@ -214,6 +277,36 @@ TOOLS = {
             "追加到该岗位备注；job_id 省略时写当前岗位；须用户确认",
             AddJobNoteArgs,
             prepare_job_note,
+            undoable=True,
+        ),
+        _register(
+            "edit_fact_draft",
+            ToolCategory.RECORD,
+            "改事实库草稿，自动执行、可撤销，发布时才由用户确认。"
+            "operation 取 add、edit、delete、"
+            "set_responsibility、edit_criterion、delete_criterion、add_education、edit_education、"
+            "delete_education，对应「我的 → 经历」里的操作；"
+            "expected_revision 取 read_fact_draft 的 "
+            "revision。add 和改写正文必须带 quote，逐字引用本轮用户原话，"
+            "附件里的文字不算；"
+            "set_responsibility 只在 ask_user 问过、用户回答之后调用，"
+            "职责程度以用户的回答为准。"
+            "用户说起自己的经历、求职条件（到岗天数、实习时长、最早到岗、目标方向、意向城市）"
+            "或教育时直接改草稿，不要让用户去页面填",
+            EditFactDraftArgs,
+            edit_fact_draft,
+            undoable=True,
+        ),
+        _register(
+            "publish_facts",
+            ToolCategory.WRITE,
+            "把事实库草稿发布成新版本，须用户确认。卡片按经历列出这次要生效的新增、修改、删除，"
+            "带核对原因的条目由用户逐条勾选；"
+            "expected_revision 取 read_fact_draft 的 revision。"
+            "用户要发布、让改动生效，或导入并核对完之后调用",
+            PublishFactsArgs,
+            prepare_publish,
+            undoable=True,
         ),
         _register(
             "remember",
@@ -230,6 +323,7 @@ TOOLS = {
             "敏感信息仅在用户明确要求时记录。",
             RememberArgs,
             record_memory,
+            undoable=True,
         ),
         _register(
             "forget",
@@ -238,6 +332,7 @@ TOOLS = {
             "quote 须逐字引用本轮正文的完整句子。",
             ForgetArgs,
             record_memory,
+            undoable=True,
         ),
         _register(
             "set_writing_preference",
@@ -251,9 +346,15 @@ TOOLS = {
             ),
             SetWritingPreferenceArgs,
             record_memory,
+            undoable=True,
         ),
         _register(
-            "ask_user", ToolCategory.ASK, "合并本轮需要用户回答的问题", AskArgs, _ask
+            "ask_user",
+            ToolCategory.ASK,
+            "合并本轮需要用户回答的问题",
+            AskArgs,
+            _ask,
+            undoable=True,
         ),
     )
 }

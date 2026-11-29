@@ -450,6 +450,7 @@ async def _generation_limit(agent: AgentDeps, name: str) -> int:
     return {
         "match_job": limits.match_job_calls,
         "tailor_resume": limits.tailor_resume_calls,
+        "import_resume": limits.import_resume_calls,
     }[name]
 
 
@@ -483,7 +484,10 @@ async def _generate_once(
         return prior[key], {}
     if len(prior) >= await _generation_limit(agent, tool.name):
         return {"status": 422, "error": "本轮已达到该生成工具的调用上限"}, {}
-    result = await _result_for(agent, call, args)
+    # 生成类工具也要知道本轮正文是否已经当作 JD 用过（import_resume 据此拒绝再当简历）。
+    result = await _result_for(
+        agent, call, args, message_used_as_jd=state.get("message_used_as_jd", False)
+    )
     return result, {"generation_results": {**cache, tool.name: {**prior, key: result}}}
 
 
@@ -566,8 +570,12 @@ async def _execute_tool(agent: AgentDeps, state: AgentState) -> AgentState:
     except BudgetExhaustedError:
         await _record(agent, call, {"status": "budget_exhausted"})
         return {"seconds_left": agent.seconds_left, **_exhausted()}
-    if call["name"] in RECORD_TOOLS and "action_id" in result:
-        # 自动记录的成功步骤已和改动一起落库。
+    if (
+        tool is not None
+        and tool.category is ToolCategory.RECORD
+        and "action_id" in result
+    ):
+        # 自动记录的成功步骤已和改动一起落库，这里只把结果推给界面。
         agent.emit("tool_end", summarize_tool_call(call, result))
     else:
         await _record(agent, call, result)

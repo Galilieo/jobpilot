@@ -375,3 +375,73 @@ it('自动记录步骤直接显示内容、原话和撤销，刷新后沿用撤�
   expect(screen.getByText('已撤销（下一轮起生效）')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /撤\s?销/ })).not.toBeInTheDocument()
 })
+
+it('事实库草稿的自动修改直接写出改了什么、入口和撤销，刷新后沿用撤销状态', async () => {
+  const user = userEvent.setup()
+  const steps: StepView[] = [
+    {
+      key: 'draft-a',
+      tool: 'edit_fact_draft',
+      status: 'success',
+      result: {
+        status: 'changed',
+        detail: { operation: 'add', experience: '课外项目', text: '做过压测', action_id: 'd1' },
+      },
+    },
+    {
+      key: 'draft-b',
+      tool: 'edit_fact_draft',
+      status: 'success',
+      result: {
+        status: 'changed',
+        detail: {
+          operation: 'set_responsibility',
+          experience: '课程排班面板',
+          responsibility: 'participate',
+          action_id: 'd2',
+        },
+      },
+    },
+    {
+      key: 'draft-c',
+      tool: 'edit_fact_draft',
+      status: 'success',
+      result: {
+        status: 'changed',
+        detail: {
+          operation: 'edit_criterion',
+          field: 'onsite_days_per_week',
+          int_value: 3,
+          action_id: 'd3',
+        },
+      },
+    },
+  ]
+  const undoCalls: string[] = []
+  const onUndo = (id: string) => undoCalls.push(id)
+  const render = renderWithProviders(<ToolSteps steps={steps} records={{ undone: [], onUndo }} />)
+  expect(screen.getByText('新增了事实：课外项目：做过压测')).toBeInTheDocument()
+  expect(screen.getByText('记下了职责归属：课程排班面板：参与')).toBeInTheDocument()
+  expect(screen.getByText('修改了求职条件：每周可到岗天数：3 天/周')).toBeInTheDocument()
+  expect(screen.getAllByRole('link', { name: '去「我的 → 经历」查看' })[0]).toHaveAttribute(
+    'href',
+    '/me?tab=facts',
+  )
+  await user.click(screen.getAllByRole('button', { name: /撤\s?销/ })[0])
+  expect(undoCalls).toEqual(['d1'])
+  render.unmount()
+  renderWithProviders(<ToolSteps steps={[steps[0]]} records={{ undone: ['d1'], onUndo }} />)
+  expect(screen.getByText('已撤销')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /撤\s?销/ })).not.toBeInTheDocument()
+})
+
+it('导入简历和读草稿的步骤写出拆了几条、几条要核对、修订号', () => {
+  const line = (tool: string, detail: Record<string, unknown>) =>
+    detailLines(groupSteps([{ key: 'x', tool, status: 'success', result: { detail } }])[0])
+  expect(line('import_resume', { extracted: 4, needs_review: 3, questions: 1 })).toEqual([
+    { key: 'extracted', text: '拆出 4 条事实，3 条要核对' },
+  ])
+  expect(line('read_fact_draft', { revision: 2, items: 4, pending: 3 })).toEqual([
+    { key: 'draft', text: '草稿 4 条，3 条待确认 · 修订号 2' },
+  ])
+})

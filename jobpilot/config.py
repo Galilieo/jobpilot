@@ -86,6 +86,8 @@ class AgentLimits(BaseModel):
     match_job_calls: int = Field(default=2, ge=1)
     tailor_resume_calls: int = Field(default=1, ge=1)
     parse_jd_without_attachments: int = Field(default=1, ge=1)
+    # 一次对话里贴两份简历（正文一份、附件一份）够用；每次导入都要调一次模型。
+    import_resume_calls: int = Field(default=2, ge=1)
     # 单个工具结果的出站字节上限，要放得下一整页历史（history.MAX_HISTORY_BYTES）。
     tool_result_bytes: int = Field(default=16_000, ge=512)
 

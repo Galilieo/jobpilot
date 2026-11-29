@@ -143,6 +143,41 @@ def strip_search_step_excerpts(steps: list[Payload]) -> list[Payload]:
     return cleaned
 
 
+def _import_resume(result: Payload) -> Payload:
+    return {
+        "extracted": result.get("extracted", 0),
+        "needs_review": sum((result.get("needs_review") or {}).values()),
+        "questions": len(result.get("responsibility_questions") or []),
+    }
+
+
+def _read_fact_draft(result: Payload) -> Payload:
+    items = result.get("items") or []
+    return {
+        "revision": result.get("revision"),
+        "items": len(items),
+        "pending": sum(item.get("status") == "pending" for item in items),
+    }
+
+
+def _fact_draft_edit(result: Payload) -> Payload:
+    return {
+        key: result[key]
+        for key in (
+            "operation",
+            "text",
+            "experience",
+            "responsibility",
+            "field",
+            "int_value",
+            "text_value",
+            "list_value",
+            "action_id",
+        )
+        if key in result
+    }
+
+
 def _memory_record(result: Payload) -> Payload:
     return {
         key: result[key]
@@ -155,6 +190,9 @@ _DETAILS: dict[str, Callable[[Payload], Payload]] = {
     "list_jobs": _list_jobs,
     "read_job": _read_job,
     "read_facts": _read_facts,
+    "read_fact_draft": _read_fact_draft,
+    "import_resume": _import_resume,
+    "edit_fact_draft": _fact_draft_edit,
     "read_match_report": _read_match_report,
     "read_resume": _read_resume,
     "search_conversations": _conversation_search,

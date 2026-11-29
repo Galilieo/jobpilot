@@ -2,7 +2,7 @@
 // 写入确认按工具分别渲染，认不出的工具用通用的键值对兜底，以后新加的工具也能确认。
 import { CheckOutlined, ExclamationCircleFilled, LoadingOutlined } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
-import { App, Button, Input, Space, Typography } from 'antd'
+import { App, Button, Checkbox, Input, Space, Typography } from 'antd'
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { tailoring } from '../../api/endpoints'
@@ -13,11 +13,20 @@ import type {
   AgentJobChoice,
   AgentQuestionCardArgs,
   BulletCheck,
+  CriterionField,
+  DegreeLevel,
 } from '../../api/types'
 import { MetaList } from '../../components/MetaList'
 import { FactBadge } from '../../components/FactBadge'
 import { indexResumeFacts, type IndexedFact } from '../../factIndex'
-import { formatDateTime, toolLabel } from '../../labels'
+import {
+  CRITERION_LABEL,
+  DEGREE_LABEL,
+  REVIEW_REASON,
+  formatCriterion,
+  formatDateTime,
+  toolLabel,
+} from '../../labels'
 import { tailorResumeQuery } from '../../queryKeys'
 import type { ToolResultStep } from './timeline'
 
@@ -474,6 +483,208 @@ function JobChoiceCard(props: {
   )
 }
 
+// ---------- 发布事实库 ----------
+
+/** 发布卡上的一条：事实、求职条件或教育，共同的部分在这里，各自的文字见 entryText。 */
+interface PublishEntry {
+  change: 'add' | 'edit' | 'delete'
+  review_reasons: string[]
+  selectable: boolean
+  default_checked: boolean
+  lineage_id?: string
+  field?: string
+  education_id?: string
+  before?: unknown
+  [key: string]: unknown
+}
+
+interface PublishGroup {
+  experience: string
+  items: PublishEntry[]
+}
+
+function entryKey(entry: PublishEntry): string {
+  return String(entry.lineage_id ?? entry.field ?? entry.education_id)
+}
+
+function beforeValue(entry: PublishEntry): string | null {
+  const before = entry.before as Record<string, unknown> | null
+  if (!before || typeof entry.field !== 'string') {
+    return typeof entry.before === 'string' ? entry.before : null
+  }
+  return formatCriterion(
+    entry.field as CriterionField,
+    before.int_value as number | null,
+    before.text_value as string | null,
+    before.list_value as string[] | null,
+  )
+}
+
+function entryText(entry: PublishEntry): ReactNode {
+  const before = beforeValue(entry)
+  if (typeof entry.field === 'string') {
+    const field = entry.field as CriterionField
+    return (
+      <>
+        {CRITERION_LABEL[field]}：{before && <del>{before}</del>}
+        {before && ' → '}
+        {String(
+          formatCriterion(
+            field,
+            entry.int_value as number | null,
+            entry.text_value as string | null,
+            entry.list_value as string[] | null,
+          ),
+        )}
+      </>
+    )
+  }
+  if (typeof entry.education_id === 'string') {
+    return (
+      <>
+        {String(entry.school)} · {DEGREE_LABEL[entry.degree as DegreeLevel] ?? ''}
+        {entry.change === 'delete' ? '（删除）' : ''}
+      </>
+    )
+  }
+  return (
+    <>
+      {before && <del>{before}</del>}
+      {before && ' → '}
+      {entry.change === 'delete' ? <del>{String(entry.text)}</del> : String(entry.text)}
+    </>
+  )
+}
+
+function PublishRow({
+  entry,
+  checked,
+  disabled,
+  onToggle,
+}: {
+  entry: PublishEntry
+  checked: boolean
+  disabled: boolean
+  onToggle: (key: string, value: boolean) => void
+}): ReactElement {
+  const key = entryKey(entry)
+  return (
+    <li className="publish-entry">
+      <Checkbox
+        checked={checked}
+        disabled={disabled || !entry.selectable}
+        onChange={(event) => onToggle(key, event.target.checked)}
+      >
+        <span className="publish-entry-text">{entryText(entry)}</span>
+      </Checkbox>
+      {typeof entry.source_quote === 'string' && entry.source_quote && (
+        <Typography.Text type="secondary" className="publish-quote">
+          出处：{entry.source_quote}
+        </Typography.Text>
+      )}
+      {entry.review_reasons.length > 0 && (
+        <Typography.Text type="warning" className="publish-reasons">
+          {entry.review_reasons.map((reason) => REVIEW_REASON[reason] ?? reason).join('；')}
+        </Typography.Text>
+      )}
+    </li>
+  )
+}
+
+/** 发布是事实库唯一的关口：勾选的这次生效，带核对原因的默认不勾，不能生效的禁用。 */
+function PublishFactsCard({
+  card,
+  decide,
+}: {
+  card: AgentActionCard
+  decide: Decide
+}): ReactElement {
+  const { submitting, submit } = useOnceSubmit(decide)
+  const args = card.args as Record<string, unknown>
+  const groups = (args.groups as PublishGroup[] | undefined) ?? []
+  const criteria = (args.criteria as PublishEntry[] | undefined) ?? []
+  const education = (args.education as PublishEntry[] | undefined) ?? []
+  const [checked, setChecked] = useState<Set<string>>(
+    () =>
+      new Set(
+        [...groups.flatMap((group) => group.items), ...criteria, ...education]
+          .filter((entry) => entry.default_checked)
+          .map(entryKey),
+      ),
+  )
+  const disabled = submitting !== null
+  function toggle(key: string, value: boolean): void {
+    setChecked((current) => {
+      const next = new Set(current)
+      if (value) next.add(key)
+      else next.delete(key)
+      return next
+    })
+  }
+  // 按卡片上的顺序提交，先事实、再求职条件、教育。
+  const selected = [...groups.flatMap((group) => group.items), ...criteria, ...education]
+    .map(entryKey)
+    .filter((key) => checked.has(key))
+  const sections: { title: string; items: PublishEntry[] }[] = [
+    ...groups.map((group) => ({ title: group.experience, items: group.items })),
+    ...(criteria.length > 0 ? [{ title: '求职条件', items: criteria }] : []),
+    ...(education.length > 0 ? [{ title: '教育经历', items: education }] : []),
+  ]
+  return (
+    <CardFrame
+      kind="发布事实库"
+      subtitle={
+        typeof args.base_version === 'number' ? `基于第 ${args.base_version} 版` : '第一次发布'
+      }
+    >
+      <div className="action-card-content">
+        <p>
+          勾选的内容会成为新的一版，定制简历只引用已发布的事实。没勾的留在草稿里，下次发布再确认。
+        </p>
+      </div>
+      {sections.map((section) => (
+        <section key={section.title} className="publish-group">
+          <h4>{section.title}</h4>
+          <ul>
+            {section.items.map((entry) => (
+              <PublishRow
+                key={entryKey(entry)}
+                entry={entry}
+                checked={checked.has(entryKey(entry))}
+                disabled={disabled}
+                onToggle={toggle}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+      {typeof args.kept === 'number' && args.kept > 0 && (
+        <div className="action-card-content">
+          <Typography.Text type="secondary">另有 {args.kept} 条沿用当前版本</Typography.Text>
+        </div>
+      )}
+      <div className="action-card-actions">
+        <Button
+          type="text"
+          disabled={disabled}
+          loading={submitting === 'reject'}
+          onClick={() => void submit('reject', { decision: 'reject' })}
+        >
+          不发布
+        </Button>
+        <Button
+          type="primary"
+          disabled={disabled || selected.length === 0}
+          loading={submitting === 'confirm'}
+          onClick={() => void submit('confirm', { decision: 'confirm', item_ids: selected })}
+        >
+          {selected.length > 0 ? `发布选中的 ${selected.length} 条` : '没有选中任何条目'}
+        </Button>
+      </div>
+    </CardFrame>
+  )
+}
+
 export function PendingCard(props: {
   card: AgentActionCard
   title: JobTitle
@@ -487,26 +698,19 @@ export function PendingCard(props: {
       <QuestionsCard questions={card.args.questions} decide={props.decide} />
     )
   }
+  if (card.kind === 'confirmation' && card.tool === 'publish_facts') {
+    return <PublishFactsCard card={card} decide={props.decide} />
+  }
   return <ConfirmationCard card={card} title={props.title} decide={props.decide} />
 }
 
 // ---------- 决定之后 ----------
 
-const UNDOABLE_TOOLS = new Set([
-  'set_current_job',
-  'edit_resume_item',
-  'edit_resume_header',
-  'record_application',
-  'add_job_note',
-  'remember',
-  'forget',
-  'set_writing_preference',
-])
-
 function canUndo(action: AgentDecidedAction): boolean {
   if (action.status !== 'executed') return false
+  // 能不能撤销由服务端按工具标注给出（见 tools.py 的 Tool.undoable），这里不再列名单。
   // 提问卡只有「切换到新岗位」改了绑定，能撤销。
-  return UNDOABLE_TOOLS.has(action.tool) || action.result?.decision === 'switch'
+  return action.undoable === true || action.result?.decision === 'switch'
 }
 
 /** 已执行写入的结果文字。result 是卡片的执行结果或卡后那一步工具的结果摘要。 */
@@ -559,6 +763,14 @@ function executedText(tool: string, result: Record<string, unknown>, title: JobT
     const label = WRITING_FIELD_LABEL[String(result.field ?? '')] ?? '写作偏好'
     const value = typeof result.value === 'string' ? result.value : '默认'
     return `已更新写作偏好：${label}为「${value}」`
+  }
+  if (tool === 'publish_facts') {
+    const version = typeof result.version === 'number' ? `第 ${result.version} 版` : ''
+    return (
+      <>
+        已发布事实库{version}，<Link to="/me?tab=facts">去「我的 → 经历」查看</Link>
+      </>
+    )
   }
   if (tool === 'ask_user') {
     if (result.decision === 'switch') return `已切换到新岗位「${jobId && title(jobId)}」`

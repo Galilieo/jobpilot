@@ -7,6 +7,9 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from jobpilot.db.models import AgentAction
+from jobpilot.services.agent.fact_publish_actions import (
+    validate_publish_decision,
+)
 from jobpilot.services.agent.types import (
     Decision,
     DecisionIn,
@@ -55,9 +58,14 @@ def load_question_card(args: Payload) -> OrdinaryQuestions | JobSelection:
 
 
 def validate_card_decision(body: DecisionIn, action: AgentAction) -> None:
-    supplied = body.model_fields_set & {"answers", "job_choice"}
+    supplied = body.model_fields_set & {"answers", "job_choice", "item_ids"}
     if body.decision == Decision.REJECT or action.tool != "ask_user":
-        if supplied:
+        if action.tool == "publish_facts" and body.decision == Decision.CONFIRM:
+            # 发布卡按勾选结果生效，所以确认时必须带条目；拒绝了就不需要。
+            if supplied != {"item_ids"}:
+                raise ToolError("确认发布要带上卡片上勾选生效的条目")
+            validate_publish_decision(body, action)
+        elif supplied:
             raise ToolError("写入确认或拒绝只接收决定")
         return
     card = load_question_card(action.args_json)

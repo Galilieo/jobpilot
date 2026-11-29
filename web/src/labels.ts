@@ -128,6 +128,20 @@ export const TAILORED_RESUME_STATUS: Record<TailoredResumeStatus, { text: string
     needs_attention: { text: '有待处理条目', color: 'error' },
   }
 
+/** 一项求职条件的取值；页面和对话里的发布卡共用同一种写法。 */
+export function formatCriterion(
+  field: CriterionField,
+  intValue: number | null | undefined,
+  textValue: string | null | undefined,
+  listValue?: string[] | null,
+): string {
+  if (field === 'onsite_days_per_week' && intValue != null) return `${intValue} 天/周`
+  if (field === 'internship_months' && intValue != null) return `${intValue} 个月`
+  if (textValue) return textValue
+  if (listValue?.length) return listValue.join('、')
+  return '未填写'
+}
+
 export function formatDateTime(iso: string): string {
   const parsed = new Date(iso)
   if (Number.isNaN(parsed.getTime())) return iso
@@ -193,6 +207,10 @@ export const AGENT_TOOL: Record<string, string> = {
   forget: '忘掉偏好',
   read_conversation_history: '查阅更早的对话',
   search_conversations: '搜索其他对话',
+  import_resume: '导入简历',
+  read_fact_draft: '读取事实库草稿',
+  edit_fact_draft: '改事实库草稿',
+  publish_facts: '发布事实库',
 }
 
 export const toolLabel = (tool: string): string => AGENT_TOOL[tool] ?? tool

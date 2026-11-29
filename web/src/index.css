@@ -1223,6 +1223,36 @@ a.tool-step-tag:hover {
   display: grid;
   gap: 10px;
 }
+/* 发布事实库：按经历分组，逐条勾选 */
+.publish-group {
+  padding: 10px 14px;
+  border-top: 1px solid var(--ant-color-border);
+}
+.publish-group h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.publish-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.publish-entry {
+  display: grid;
+  gap: 2px;
+}
+.publish-entry .ant-checkbox-wrapper {
+  line-height: 1.6;
+}
+.publish-quote,
+.publish-reasons {
+  display: block;
+  padding-left: 24px;
+  font-size: 12px;
+}
 .action-card-actions {
   display: flex;
   justify-content: flex-end;

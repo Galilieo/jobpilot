@@ -553,7 +553,13 @@ async def test_three_failures_wait_for_a_new_turn_before_auto_retry(
     user_id = UUID((await async_client.get("/api/me")).json()["user_id"])
     conversation_id = UUID(path.rsplit("/", 1)[-1])
     monkeypatch.setattr(settings, "model_max_attempts", 1)
-    monkeypatch.setattr(settings.agent_limits, "context_window_cap_tokens", 60_000)
+    # 窗口按固定开销往上加（见 _fixed_request_bytes）：
+    # 三轮长消息之后还不到自动压缩的水位，加工具、改提示词都不会把这一段推过线。
+    monkeypatch.setattr(
+        settings.agent_limits,
+        "context_window_cap_tokens",
+        _fixed_request_bytes() + 42_000,
+    )
     attempts = 0
 
     def respond(request: httpx.Request) -> httpx.Response:
