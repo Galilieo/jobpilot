@@ -12,6 +12,7 @@ import type {
   AgentDecision,
   AgentJobChoice,
   AgentQuestionCardArgs,
+  ApplicationStage,
   BulletCheck,
   CriterionField,
   DegreeLevel,
@@ -20,6 +21,7 @@ import { MetaList } from '../../components/MetaList'
 import { FactBadge } from '../../components/FactBadge'
 import { indexResumeFacts, type IndexedFact } from '../../factIndex'
 import {
+  APPLICATION_STAGE,
   CRITERION_LABEL,
   DEGREE_LABEL,
   JOB_FIELD_LABEL,
@@ -245,6 +247,54 @@ function JobDeleteBody({ args }: { args: Record<string, unknown> }): ReactElemen
   )
 }
 
+/** 投递记录修改：阶段、阶段日期、渠道、投递日期的前后对照。 */
+function ApplicationUpdateBody({ args }: { args: Record<string, unknown> }): ReactElement {
+  const changes = (args.changes as { field: string; before: unknown; after: unknown }[]) ?? []
+  const label = (field: string) =>
+    (
+      ({
+        stage: '阶段',
+        stage_date: '阶段日期',
+        channel: '渠道',
+        applied_at: '投递日期',
+      }) as Record<string, string>
+    )[field] ?? field
+  const value = (field: string, raw: unknown) =>
+    field === 'stage'
+      ? (APPLICATION_STAGE[String(raw) as ApplicationStage] ?? String(raw))
+      : fieldValue(raw)
+  return (
+    <dl className="field-changes">
+      {changes.map((change) => (
+        <div key={change.field} className="field-change">
+          <dt>{label(change.field)}</dt>
+          <dd>
+            <del>{value(change.field, change.before)}</del>
+            <span aria-hidden> → </span>
+            <span className="is-after">{value(change.field, change.after)}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** 删除投递记录：写明是哪一条。删除不可撤销。 */
+function ApplicationDeleteBody({ args }: { args: Record<string, unknown> }): ReactElement {
+  const stage = APPLICATION_STAGE[String(args.stage) as ApplicationStage] ?? String(args.stage)
+  return (
+    <div className="action-card-content">
+      <Typography.Text type="secondary">
+        {[args.company, args.title || '未命名岗位'].filter(Boolean).join(' · ')}
+      </Typography.Text>
+      <p>
+        {String(args.applied_at)} 投递 · {stage}
+      </p>
+      <Typography.Text type="danger">删除后不可撤销。</Typography.Text>
+    </div>
+  )
+}
+
 function confirmationView(card: AgentActionCard, title: JobTitle): ConfirmationView {
   const args = card.args as Record<string, unknown>
   if (card.tool === 'set_current_job') {
@@ -329,6 +379,23 @@ function confirmationView(card: AgentActionCard, title: JobTitle): ConfirmationV
     return {
       kind: '删除岗位',
       body: <JobDeleteBody args={args} />,
+      confirm: '确认删除',
+      reject: '不删除',
+      danger: true,
+    }
+  }
+  if (card.tool === 'update_application') {
+    return {
+      kind: '修改投递记录',
+      body: <ApplicationUpdateBody args={args} />,
+      confirm: '确认修改',
+      reject: '不改了',
+    }
+  }
+  if (card.tool === 'delete_application') {
+    return {
+      kind: '删除投递记录',
+      body: <ApplicationDeleteBody args={args} />,
       confirm: '确认删除',
       reject: '不删除',
       danger: true,
@@ -860,6 +927,16 @@ function executedText(tool: string, result: Record<string, unknown>, title: JobT
     )
   }
   if (tool === 'delete_job') return '已删除岗位，不可撤销'
+  if (tool === 'update_application') {
+    const id = typeof result.application_id === 'string' ? result.application_id : null
+    const href = id ? `/applications?id=${encodeURIComponent(id)}` : '/applications'
+    return (
+      <>
+        已修改投递记录，<Link to={href}>在投递页查看</Link>
+      </>
+    )
+  }
+  if (tool === 'delete_application') return '已删除投递记录，不可撤销'
   if (tool === 'publish_facts') {
     const version = typeof result.version === 'number' ? `第 ${result.version} 版` : ''
     return (

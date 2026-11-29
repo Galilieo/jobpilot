@@ -10,8 +10,14 @@ from pydantic import ValidationError
 from jobpilot.db.memory_schema import WRITING_CHOICE_TYPES
 from jobpilot.services.agent import actions, generation, read_tools
 from jobpilot.services.agent.application_actions import (
+    DeleteApplicationArgs,
+    ReadApplicationsArgs,
     RecordApplicationArgs,
+    UpdateApplicationArgs,
     prepare_application,
+    prepare_application_delete,
+    prepare_application_update,
+    read_applications,
 )
 from jobpilot.services.agent.arguments import (
     AskArgs,
@@ -305,6 +311,34 @@ TOOLS = {
             "job_id 省略时用当前岗位。只有用户明确说删除、不要这个岗位时才调用",
             DeleteJobArgs,
             prepare_job_delete,
+            deletes=True,
+        ),
+        _register(
+            "read_applications",
+            ToolCategory.READ,
+            "列出本人的投递记录：岗位、阶段、日期、渠道和修订号 revision。"
+            "改投递（update_application、delete_application）之前先读，"
+            "application_id 和 expected_revision 从这里取；job_id 省略时列全部",
+            ReadApplicationsArgs,
+            read_applications,
+        ),
+        _register(
+            "update_application",
+            ToolCategory.WRITE,
+            "修改一条投递记录：阶段、阶段日期、渠道或投递日期，与投递页的编辑相同，须用户确认；"
+            "卡片显示修改前后的对照。日期不能晚于今天。"
+            "用户说进了面试、笔试没过、拿到 offer、投递日期写错了时用",
+            UpdateApplicationArgs,
+            prepare_application_update,
+            undoable=True,
+        ),
+        _register(
+            "delete_application",
+            ToolCategory.WRITE,
+            "删除一条投递记录，须用户确认，删除后不可撤销。"
+            "只有用户明确说删掉这条投递记录时才用",
+            DeleteApplicationArgs,
+            prepare_application_delete,
             deletes=True,
         ),
         _register(

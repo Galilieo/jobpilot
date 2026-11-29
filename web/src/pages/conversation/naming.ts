@@ -31,6 +31,9 @@ const TOOL_ACTION: Record<string, string> = {
   publish_facts: '发布事实库',
   update_job_fields: '修改岗位字段',
   delete_job: '删除岗位',
+  read_applications: '读取投递',
+  update_application: '修改投递',
+  delete_application: '删除投递',
 }
 
 // 收起时概括用。读取类只写读了什么（read_job 按岗位个数另算），其余写完成后的短语。
@@ -41,6 +44,7 @@ const READ_OBJECT: Record<string, string> = {
   read_resume: '定制简历',
   read_conversation_history: '更早的对话',
   read_fact_draft: '事实库草稿',
+  read_applications: '投递记录',
 }
 
 const DONE_PHRASE: Record<string, string> = {
@@ -62,6 +66,8 @@ const DONE_PHRASE: Record<string, string> = {
   publish_facts: '发布了事实库',
   update_job_fields: '改了岗位字段',
   delete_job: '删除了岗位',
+  update_application: '改了投递记录',
+  delete_application: '删除了投递记录',
 }
 
 export function readObject(tool: string): string | null {

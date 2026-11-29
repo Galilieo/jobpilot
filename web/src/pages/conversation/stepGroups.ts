@@ -193,6 +193,10 @@ function draftLines(detail: Detail): DetailLine[] {
   ]
 }
 
+function applicationsLine(detail: Detail): DetailLine[] {
+  return [{ key: 'applications', text: `${count(detail.applications)} 条投递记录` }]
+}
+
 function reportLines(detail: Detail): DetailLine[] {
   const gaps = Array.isArray(detail.main_gaps) ? detail.main_gaps.filter((gap) => text(gap)) : []
   return [
@@ -249,6 +253,8 @@ export function detailLines(group: StepGroup): DetailLine[] {
       return last ? importLines(last) : []
     case 'read_match_report':
       return last ? reportLines(last) : []
+    case 'read_applications':
+      return last ? applicationsLine(last) : []
     case 'read_resume':
       return last ? [{ key: 'resume', text: `第 ${count(last.version)} 版` }] : []
     case 'search_conversations':

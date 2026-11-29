@@ -685,3 +685,100 @@ describe('岗位修改与删除卡', () => {
     expect(screen.queryByRole('button', { name: /撤\s?销/ })).not.toBeInTheDocument()
   })
 })
+
+describe('投递记录修改与删除卡', () => {
+  it('投递修改卡显示阶段和阶段日期的前后对照，执行后可撤销并链到投递页', async () => {
+    const user = userEvent.setup()
+    const decide = vi.fn(async () => null)
+    const undo = vi.fn()
+    const card: AgentActionCard = {
+      ...base,
+      kind: 'confirmation',
+      tool: 'update_application',
+      args: {
+        application_id: 'app-1',
+        job_id: 'j1',
+        title: '后端实习生',
+        company: '示例公司',
+        expected_revision: 1,
+        changes: [
+          { field: 'stage', before: 'applied', after: 'interviewing' },
+          { field: 'stage_date', before: '2026-01-05', after: '2026-01-06' },
+        ],
+        patch: { stage: 'interviewing', occurred_at: '2026-01-06' },
+      },
+    }
+    renderWithProviders(
+      <>
+        <PendingCard card={card} title={title} decide={decide} />
+        <CardResult
+          tool={card.tool}
+          title={title}
+          outcome={{
+            state: 'decided',
+            action: { ...card, status: 'executed', result: { application_id: 'app-1' } },
+          }}
+          onUndo={undo}
+        />
+      </>,
+    )
+    expect(screen.getByText('修改投递记录')).toBeInTheDocument()
+    expect(screen.getByText('阶段')).toBeInTheDocument()
+    // 阶段用界面上的说法，不显示内部枚举值。
+    expect(screen.getByText('已投递')).toBeInTheDocument()
+    expect(screen.getByText('面试中')).toBeInTheDocument()
+    expect(screen.queryByText(/interviewing/)).not.toBeInTheDocument()
+    expect(screen.getByText('阶段日期')).toBeInTheDocument()
+    expect(screen.getByText('2026-01-05')).toBeInTheDocument()
+    expect(screen.getByText('2026-01-06')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '确认修改' }))
+    expect(decide).toHaveBeenCalledWith({ decision: 'confirm' })
+    expect(screen.getByRole('link', { name: '在投递页查看' })).toHaveAttribute(
+      'href',
+      '/applications?id=app-1',
+    )
+    await user.click(screen.getByRole('button', { name: /撤\s?销/ }))
+    expect(undo).toHaveBeenCalledOnce()
+  })
+
+  it('删除投递卡写明是哪一条和不可撤销，没有撤销入口', async () => {
+    const user = userEvent.setup()
+    const decide = vi.fn(async () => null)
+    const card: AgentActionCard = {
+      ...base,
+      kind: 'confirmation',
+      tool: 'delete_application',
+      undoable: false,
+      args: {
+        application_id: 'app-1',
+        job_id: 'j1',
+        title: '后端实习生',
+        company: '示例公司',
+        stage: 'applied',
+        applied_at: '2026-01-05',
+        expected_revision: 1,
+      },
+    }
+    renderWithProviders(
+      <>
+        <PendingCard card={card} title={title} decide={decide} />
+        <CardResult
+          tool={card.tool}
+          title={title}
+          outcome={{ state: 'decided', action: { ...card, status: 'executed', result: {} } }}
+          onUndo={vi.fn()}
+        />
+      </>,
+    )
+    expect(screen.getByText('删除投递记录')).toBeInTheDocument()
+    expect(screen.getByText('示例公司 · 后端实习生')).toBeInTheDocument()
+    expect(screen.getByText('2026-01-05 投递 · 已投递')).toBeInTheDocument()
+    expect(screen.getByText('删除后不可撤销。')).toBeInTheDocument()
+    const confirm = screen.getByRole('button', { name: '确认删除' })
+    expect(confirm).toHaveClass('ant-btn-dangerous')
+    await user.click(confirm)
+    expect(decide).toHaveBeenCalledWith({ decision: 'confirm' })
+    expect(screen.getByText('已删除投递记录，不可撤销')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /撤\s?销/ })).not.toBeInTheDocument()
+  })
+})

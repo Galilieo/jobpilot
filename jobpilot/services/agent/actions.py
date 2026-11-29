@@ -9,7 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from jobpilot.db.conversations import agent_input, find_conversation, set_job_binding
 from jobpilot.db.jobs import JobLockConflict, get_user_job, lock_job_for_binding
 from jobpilot.db.models import ActionStatus, AgentAction, Conversation
-from jobpilot.services.agent.application_actions import undo_application
+from jobpilot.services.agent.application_actions import (
+    apply_application_delete,
+    apply_application_update,
+    undo_application,
+    undo_application_update,
+)
 from jobpilot.services.agent.arguments import EditResumeArgs, SetJobArgs, ShortText
 from jobpilot.services.agent.edit_request import (
     authorized_edit,
@@ -303,6 +308,18 @@ async def _apply_job_delete(
     return AppliedAction(*await apply_job_delete(session, action))
 
 
+async def _apply_application_update(
+    session: AsyncSession, action: AgentAction
+) -> AppliedAction:
+    return AppliedAction(*await apply_application_update(session, action))
+
+
+async def _apply_application_delete(
+    session: AsyncSession, action: AgentAction
+) -> AppliedAction:
+    return AppliedAction(*await apply_application_delete(session, action))
+
+
 async def _apply_publish(session: AsyncSession, action: AgentAction) -> AppliedAction:
     return AppliedAction(*await apply_publish(session, action))
 
@@ -318,6 +335,8 @@ async def apply_write(session: AsyncSession, action: AgentAction) -> Payload:
         "add_job_note": _apply_job_note,
         "update_job_fields": _apply_job_fields,
         "delete_job": _apply_job_delete,
+        "update_application": _apply_application_update,
+        "delete_application": _apply_application_delete,
         "publish_facts": _apply_publish,
         "remember": _apply_memory,
         "forget": _apply_memory,
@@ -392,6 +411,7 @@ async def undo_write(session: AsyncSession, action: AgentAction) -> Payload:
         "edit_resume_header": _undo_resume,
         "remember": undo_memory,
         "record_application": undo_application,
+        "update_application": undo_application_update,
         "add_job_note": undo_job_note,
         "update_job_fields": undo_job_fields,
         "edit_fact_draft": undo_fact_draft,

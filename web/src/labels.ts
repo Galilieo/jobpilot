@@ -214,6 +214,9 @@ export const AGENT_TOOL: Record<string, string> = {
   publish_facts: '发布事实库',
   update_job_fields: '修改岗位字段',
   delete_job: '删除岗位',
+  read_applications: '读取投递记录',
+  update_application: '修改投递记录',
+  delete_application: '删除投递记录',
 }
 
 export const toolLabel = (tool: string): string => AGENT_TOOL[tool] ?? tool
