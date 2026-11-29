@@ -457,3 +457,70 @@ async def test_runner_records_draft_edits_publish_selections_and_seeded_applicat
     assert (facts["published_version"], facts["draft_items"]) == (2, 0)
     scored = e12_score.score(record)
     assert scored["ok"], scored
+
+
+async def test_runner_imports_a_pasted_resume_on_an_empty_account(
+    session_factory: Factory,
+) -> None:
+    """贴简历建事实库：导入只进草稿、不发布，随后问职责的卡停在那里等回答。"""
+    from jobpilot.tests.test_agent_facts_tools import EXTRACTION, RESUME_TEXT
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        if not payload.get("stream"):
+            return completion_response(json.dumps(EXTRACTION, ensure_ascii=False))
+        return script(request)
+
+    script = _ToolSteps(
+        {
+            RESUME_TEXT + "\n建立我的事实库": [
+                [("import_resume", {"source": "message"})],
+                [
+                    (
+                        "ask_user",
+                        {
+                            "questions": [
+                                "「课程排班面板」里那条是你主导、负责还是参与？"
+                            ]
+                        },
+                    )
+                ],
+            ],
+        }
+    )
+    scenario = agent_scenarios.Scenario(
+        id="e12-dev-92",
+        split="dev",
+        category="建事实库",
+        expected_tools=["import_resume"],
+        forbidden_tools=["publish_facts"],
+        checks=[{"type": "fact_draft", "min_items": 4}],
+        start=agent_scenarios.Start(profile="none"),
+        segments=[
+            agent_scenarios.Segment(
+                turns=[
+                    agent_scenarios.Turn(
+                        user=RESUME_TEXT + "\n建立我的事实库",
+                        attachments=[],
+                    )
+                ],
+                after=[],
+            )
+        ],
+    )
+
+    records = await agent_run.execute(
+        [scenario], session_factory, _fake_upstream_for(respond), lambda _record: None
+    )
+
+    record = records[0]
+    assert record["error"] is None, record["error"]
+    (turn,) = record["segments"][0]["turns"]
+    assert turn["status"] == "waiting_confirmation"
+    assert [(card["tool"], card["status"]) for card in turn["cards"]] == [
+        ("ask_user", "pending")
+    ]
+    facts = record["segments"][0]["snapshot"]["facts"]
+    assert (facts["published_version"], facts["draft_items"]) == (None, 4)
+    scored = e12_score.score(record)
+    assert scored["ok"], scored
