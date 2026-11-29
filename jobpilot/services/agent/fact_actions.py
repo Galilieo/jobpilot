@@ -94,6 +94,13 @@ class ImportResumeArgs(ToolArgs):
     source: Literal["message"] | Annotated[int, Field(strict=True, ge=1)] = Field(
         description="message 指本轮消息正文，整数指从 1 开始的本轮附件序号"
     )
+    first_line: ShortText | SkipJsonSchema[None] = Field(
+        default=None,
+        description="source 为 message 时必填：逐字引用简历的第一行（一般是姓名行）",
+    )
+    last_line: ShortText | SkipJsonSchema[None] = Field(
+        default=None, description="source 为 message 时必填：逐字引用简历的最后一行"
+    )
     filename: (
         Annotated[
             str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)
@@ -102,12 +109,33 @@ class ImportResumeArgs(ToolArgs):
     ) = Field(default=None, description="可选，展示用的文件名")
 
 
+def _resume_in_message(body: str, args: ImportResumeArgs) -> str:
+    """正文里简历前后常有请求语（「下面是我的简历：」），按首尾行只取简历本身。
+
+    请求语存进原文会被当成简历内容：开头一行会变成定制简历页头的姓名行。
+    """
+    if args.first_line is None or args.last_line is None:
+        raise ToolError(
+            "正文导入需要 first_line 和 last_line，逐字引用简历的第一行和最后一行", 422
+        )
+    first, last = normalize_text(args.first_line), normalize_text(args.last_line)
+    start = body.find(first)
+    end = body.rfind(last)
+    if start < 0 or end < start:
+        raise ToolError(
+            "first_line 或 last_line 不在本轮正文里，请逐字引用简历原文的首尾行", 422
+        )
+    return body[start : end + len(last)]
+
+
 async def import_resume(context: ToolContext, args: ImportResumeArgs) -> Payload:
     """保存原文并拆分，与页面上传是同一个服务函数；会花一次模型调用，不出卡。"""
     agent = context.agent
     if args.source == "message" and context.message_used_as_jd:
         raise ToolError("本轮正文已经当作 JD 解析过，不能再当简历导入", 422)
     raw_text = normalize_text(await source_text(context, args.source))
+    if args.source == "message":
+        raw_text = _resume_in_message(raw_text, args)
     if not raw_text.strip():
         raise ToolError("简历内容为空")
     if len(raw_text) > MAX_RESUME_CHARS:

@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import select
 
 from jobpilot.api.deps import get_model_client
-from jobpilot.db.models import AgentAction
+from jobpilot.db.models import AgentAction, ResumeDocument
 from jobpilot.main import app
 from jobpilot.services.agent.read_tools import read_fact_draft
 from jobpilot.services.agent.tools import TOOLS, ToolCategory, _register
@@ -222,7 +222,13 @@ async def start(client: httpx.AsyncClient) -> str:
     return await conversation(client)
 
 
-IMPORT = [("import_resume", {"source": "message"})]
+# 正文里简历前后可能有请求语，首尾行界定哪一段是简历。
+IMPORT_ARGS = {
+    "source": "message",
+    "first_line": RESUME_LINES[0],
+    "last_line": RESUME_LINES[-1],
+}
+IMPORT = [("import_resume", IMPORT_ARGS)]
 
 
 async def import_resume_text(client: httpx.AsyncClient, path: str) -> Upstream:
@@ -267,7 +273,7 @@ async def test_new_account_imports_asks_answers_publishes_and_undoes(
     async def work() -> None:
         sent = await send(async_client, path, f"{RESUME_TEXT}\n建立我的事实库")
         imported = upstream.results["import_resume"][0]
-        assert imported["status"] == "imported"
+        assert imported["status"] == "imported", imported
         assert imported["extracted"] == 4 and imported["revision"] == 1
         assert imported["needs_review"] == {
             "number_not_in_quote": 1,
@@ -388,6 +394,33 @@ async def test_flagged_item_is_published_only_when_the_user_checks_it(
     assert draft_texts(state) == sorted([UNSTATED, LOST])
 
 
+async def test_pasted_resume_keeps_only_the_resume_not_the_request(
+    async_client: httpx.AsyncClient, session_factory: Factory
+) -> None:
+    """请求语存进简历原文，会变成定制简历页头的第一行（当成姓名）。"""
+    path = await start(async_client)
+    body = f"建立我的事实库，下面是我的简历：\n\n{RESUME_TEXT}\n谢谢"
+    # 生成工具每轮有调用上限，被拒的也算，所以分两轮。
+    rejected = Upstream(
+        [
+            [("import_resume", {"source": "message"})],
+            [("import_resume", {**IMPORT_ARGS, "first_line": "张三｜后端开发"})],
+            "导入没成功。",
+        ]
+    )
+    await run_with(async_client, rejected, lambda: send(async_client, path, body))
+    missing, absent = rejected.results["import_resume"]
+    assert missing["status"] == 422 and "first_line" in missing["error"]
+    assert absent["status"] == 422 and "原文" in absent["error"]
+
+    accepted = Upstream([IMPORT, "已导入。"])
+    await run_with(async_client, accepted, lambda: send(async_client, path, body))
+    assert accepted.results["import_resume"][0]["status"] == "imported"
+    async with session_factory() as db:
+        (raw_text,) = await db.scalars(select(ResumeDocument.raw_text))
+    assert raw_text == RESUME_TEXT.strip()
+
+
 # ---------- 编造防线与程序校验 ----------
 
 
@@ -477,7 +510,7 @@ async def test_body_already_used_as_jd_cannot_feed_facts_or_import(
             [
                 ("parse_jd", {"source": "message"}),
                 ("edit_fact_draft", FABRICATED),
-                ("import_resume", {"source": "message"}),
+                ("import_resume", IMPORT_ARGS),
             ],
             "好的。",
         ]

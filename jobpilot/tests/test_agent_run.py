@@ -463,7 +463,11 @@ async def test_runner_imports_a_pasted_resume_on_an_empty_account(
     session_factory: Factory,
 ) -> None:
     """贴简历建事实库：导入只进草稿、不发布，随后问职责的卡停在那里等回答。"""
-    from jobpilot.tests.test_agent_facts_tools import EXTRACTION, RESUME_TEXT
+    from jobpilot.tests.test_agent_facts_tools import (
+        EXTRACTION,
+        IMPORT,
+        RESUME_TEXT,
+    )
 
     def respond(request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
@@ -474,7 +478,7 @@ async def test_runner_imports_a_pasted_resume_on_an_empty_account(
     script = _ToolSteps(
         {
             RESUME_TEXT + "\n建立我的事实库": [
-                [("import_resume", {"source": "message"})],
+                IMPORT,
                 [
                     (
                         "ask_user",
