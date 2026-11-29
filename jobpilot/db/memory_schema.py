@@ -61,6 +61,9 @@ MEMORY_OVERFLOW_MAX_ENTRIES = 50
 # 按日常偏好短句长度设定；正文超长时可能贴入 JD 或转述文字，改为出确认卡。
 MEMORY_AUTO_MAX_BODY_CHARS = 300
 MEMORY_WRITES_PER_RUN = 3
+# 会写记忆的对话工具。按运行计数的记忆写入次数只数这几个，
+# 别的自动记录（如事实库草稿的修改）不算。
+MEMORY_RECORD_TOOLS = frozenset({"remember", "forget", "set_writing_preference"})
 MEMORY_SHORT_ID_LENGTH = 8
 MEMORY_REVISION_CHECK = "revision > 0"
 MEMORY_CATEGORY_CHECK = (

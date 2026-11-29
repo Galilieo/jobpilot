@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from jobpilot.db.memory_schema import MEMORY_RECORD_TOOLS
 from jobpilot.db.models import Memory, WritingPreference
 
 
@@ -39,6 +40,7 @@ async def count_record_actions(
                 AgentAction.user_id == user_id,
                 AgentAction.run_id == run_id,
                 AgentAction.status.in_([ActionStatus.EXECUTED, ActionStatus.UNDONE]),
+                AgentAction.tool.in_(list(MEMORY_RECORD_TOOLS)),
                 AgentAction.undo_json["record_type"].astext.is_not(None),
             )
         )

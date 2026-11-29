@@ -27,6 +27,7 @@ from jobpilot.db.models import (
 from jobpilot.services import drafts
 from jobpilot.services.drafts import (
     CannotConfirmError,
+    CriterionInput,
     CriterionValueError,
     DraftCriterion,
     DraftEducation,
@@ -35,6 +36,8 @@ from jobpilot.services.drafts import (
     EducationChanges,
     FactChanges,
     ItemNotFoundError,
+    NewEducation,
+    NewFact,
     NothingToPublishError,
     VersionConflictError,
 )
@@ -137,15 +140,7 @@ class DraftItemOut(DraftItem):
     revision: int
 
 
-class CriterionIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    field: CriterionField
-    int_value: int | None = None
-    text_value: str | None = Field(default=None, max_length=200)
-    list_value: list[str] | None = None
-    confirmed: bool | None = None
-    delete: bool = False
+class CriterionIn(CriterionInput):
     expected_revision: ExpectedRevision
 
 
@@ -154,15 +149,7 @@ class CriterionUpdateOut(BaseModel):
     revision: int
 
 
-class NewEducationIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    school: str = Field(min_length=1, max_length=200)
-    major: str | None = Field(default=None, max_length=200)
-    degree: DegreeLevel
-    status: EducationStatus
-    start_text: str | None = Field(default=None, max_length=60)
-    end_text: str | None = Field(default=None, max_length=60)
+class NewEducationIn(NewEducation):
     expected_revision: ExpectedRevision
 
 
@@ -176,15 +163,8 @@ class DraftEducationOut(DraftEducation):
     revision: int
 
 
-class NewFactIn(BaseModel):
-    """用户补充的事实，没有原文出处。"""
-
-    model_config = ConfigDict(extra="forbid")
-
-    experience: str = Field(min_length=1, max_length=200)
-    kind: FactKind
-    responsibility: Responsibility
-    text: str = Field(min_length=1, max_length=500)
+class NewFactIn(NewFact):
+    pass
 
 
 class FactChangesIn(FactChanges):

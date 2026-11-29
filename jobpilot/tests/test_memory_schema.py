@@ -142,3 +142,44 @@ def _round_trip(conn: Connection):
         conn.scalars(text("SELECT content FROM memory"))
     )
     command.check(config)
+
+
+async def test_memory_write_count_ignores_other_auto_records(db_session: AsyncSession):
+    """按运行计数的记忆写入只数记忆工具，别的自动记录（如事实库草稿的修改）不算进上限。"""
+    from jobpilot.db.memories import count_record_actions
+    from jobpilot.db.models import (
+        ActionStatus,
+        AgentAction,
+        AiRun,
+        Conversation,
+        User,
+    )
+
+    user = User(email="record-count@example.invalid", hashed_password="unused")
+    db_session.add(user)
+    await db_session.flush()
+    conversation = Conversation(user_id=user.user_id, title="计数")
+    db_session.add(conversation)
+    await db_session.flush()
+    run = AiRun(
+        user_id=user.user_id, conversation_id=conversation.conversation_id, kind="agent"
+    )
+    db_session.add(run)
+    await db_session.flush()
+    recorded = [("edit_fact_draft", "fact_draft")] * 2 + [("remember", "memory")] * 3
+    for index, (tool, record_type) in enumerate(recorded):
+        db_session.add(
+            AgentAction(
+                user_id=user.user_id,
+                conversation_id=conversation.conversation_id,
+                run_id=run.run_id,
+                tool=tool,
+                tool_call_id=f"key-{index}",
+                args_json={},
+                status=ActionStatus.EXECUTED,
+                undo_json={"record_type": record_type},
+            )
+        )
+    await db_session.flush()
+
+    assert await count_record_actions(db_session, user.user_id, run.run_id) == 3

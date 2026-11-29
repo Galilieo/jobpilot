@@ -22,6 +22,7 @@ from jobpilot.db.memories import (
     list_memories,
 )
 from jobpilot.db.memory_schema import (
+    MEMORY_RECORD_TOOLS,
     MEMORY_WRITES_PER_RUN,
     WRITING_LABELS,
     WritingField,
@@ -57,7 +58,7 @@ from jobpilot.services.writing_preferences import (
     save_writing_preference,
 )
 
-RECORD_TOOLS = frozenset({"remember", "forget", "set_writing_preference"})
+RECORD_TOOLS = MEMORY_RECORD_TOOLS
 type Quote = Annotated[
     str, StringConstraints(strip_whitespace=False, min_length=1, max_length=1000)
 ]
