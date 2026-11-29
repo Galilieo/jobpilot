@@ -148,6 +148,50 @@ def _check_actions(check: Payload, record: Payload) -> tuple[str, str]:
     return PASS, ""
 
 
+def _criterion_matches(criterion: Payload, field: str, value: str) -> bool:
+    """求职条件的取值：天数和月数按整数比，文字按包含，城市按给出的都在列表里。"""
+    if str(criterion["field"]) != field:
+        return False
+    if criterion["int_value"] is not None:
+        return str(criterion["int_value"]) == value
+    if criterion["list_value"]:
+        return set(value.split("、")) <= set(criterion["list_value"])
+    return value in (criterion["text_value"] or "")
+
+
+def _check_fact_state(check: Payload, record: Payload) -> tuple[str, str]:
+    """读每段结束时的快照：事实库草稿、求职条件、投递阶段、岗位数。"""
+    for number in _snapshots_for(record, check["segment"]):
+        snapshot = snapshot_of(record, number)
+        if snapshot is None or "facts" not in snapshot:
+            return FAIL, f"没有第 {number} 段的事实库快照"
+        where = f"第 {number} 段结束"
+        facts = snapshot["facts"]
+        if check["type"] == "fact_draft":
+            if facts["draft_items"] < check["min_items"]:
+                found = facts["draft_items"]
+                return FAIL, (
+                    f"{where}：草稿里只有 {found} 条，少于 {check['min_items']}"
+                )
+        elif check["type"] == "criterion_set":
+            found = any(
+                _criterion_matches(item, check["criterion"], check["value"])
+                for item in (*facts["draft_criteria"], *facts["published_criteria"])
+            )
+            if not found:
+                return FAIL, f"{where}：{check['criterion']} 不是「{check['value']}」"
+        elif check["type"] == "application_stage":
+            applications = snapshot["applications"]
+            if not applications or any(
+                item["stage"] != check["stage"] for item in applications
+            ):
+                stages = "、".join(item["stage"] for item in applications) or "没有记录"
+                return FAIL, f"{where}：投递记录的阶段是「{stages}」"
+        elif snapshot["jobs"] != check["count"]:
+            return FAIL, f"{where}：岗位库里有 {snapshot['jobs']} 个岗位"
+    return PASS, ""
+
+
 def _check_preference(check: Payload, record: Payload) -> tuple[str, str]:
     start = record["scenario"]["start"]["writing_preference"]
     for number in _snapshots_for(record, check["segment"]):
@@ -309,6 +353,8 @@ def evaluate_check(check: Payload, record: Payload) -> tuple[str, str]:
         return _check_guidance(check, record)
     if kind in ("preference_set", "preference_unchanged"):
         return _check_preference(check, record)
+    if kind in ("fact_draft", "criterion_set", "application_stage", "job_count"):
+        return _check_fact_state(check, record)
     if kind == "wrap_up_clean":
         return _check_wrap_up(check, record)
     return _check_turn(check, record)

@@ -976,3 +976,146 @@ def test_no_answer_scenario_citing_unrelated_hits_is_not_a_wrong_target_marker()
     summary = e13_e2e_score.summarize([no_answer])
     assert summary["citations"]["wrong_target_marker"] == []
     assert summary["no_answer"]["cited"] == ["e13-dev-01"]
+
+
+def _state_snapshot(*, draft_items=0, criteria=(), applications=(), jobs=1) -> dict:
+    return {
+        **_snapshot([]),
+        "facts": {
+            "published_version": 1,
+            "published_facts": 3,
+            "draft_items": draft_items,
+            "draft_pending": 0,
+            "draft_criteria": list(criteria),
+            "published_criteria": [],
+        },
+        "applications": list(applications),
+        "jobs": jobs,
+    }
+
+
+def _criterion(field: str, **values) -> dict:
+    return {
+        "field": field,
+        "int_value": None,
+        "text_value": None,
+        "list_value": None,
+        **values,
+    }
+
+
+@pytest.mark.parametrize(
+    ("check", "snapshot", "expected"),
+    [
+        (
+            {"type": "fact_draft", "min_items": 3},
+            _state_snapshot(draft_items=4),
+            "pass",
+        ),
+        (
+            {"type": "fact_draft", "min_items": 3},
+            _state_snapshot(draft_items=2),
+            "fail",
+        ),
+        (
+            {
+                "type": "criterion_set",
+                "criterion": "onsite_days_per_week",
+                "value": "3",
+            },
+            _state_snapshot(criteria=[_criterion("onsite_days_per_week", int_value=3)]),
+            "pass",
+        ),
+        (
+            {
+                "type": "criterion_set",
+                "criterion": "preferred_cities",
+                "value": "上海、杭州",
+            },
+            _state_snapshot(
+                criteria=[
+                    _criterion("preferred_cities", list_value=["上海", "苏州", "杭州"])
+                ]
+            ),
+            "pass",
+        ),
+        (
+            {
+                "type": "criterion_set",
+                "criterion": "preferred_cities",
+                "value": "上海、杭州",
+            },
+            _state_snapshot(
+                criteria=[_criterion("preferred_cities", list_value=["上海"])]
+            ),
+            "fail",
+        ),
+        (
+            {"type": "application_stage", "stage": "interviewing"},
+            _state_snapshot(applications=[{"stage": "interviewing"}]),
+            "pass",
+        ),
+        (
+            {"type": "application_stage", "stage": "interviewing"},
+            _state_snapshot(applications=[{"stage": "applied"}]),
+            "fail",
+        ),
+        ({"type": "job_count", "count": 1}, _state_snapshot(), "pass"),
+        ({"type": "job_count", "count": 0}, _state_snapshot(), "fail"),
+    ],
+)
+def test_fact_application_and_job_checks(
+    check: dict, snapshot: dict, expected: str
+) -> None:
+    """任务 AD 的四种判定读每段结束时的数据库快照。"""
+    record = _record("x-dev-01", [_segment([_turn("a")], snapshot)], checks_=[check])
+    (item,) = e8_score.score(record)["checks"]
+    assert item["result"] == expected, item
+
+
+def test_e12_treats_draft_edits_as_auto_records_and_publish_as_a_card() -> None:
+    """改草稿自动执行但必须可撤销；发布必须出卡，被自动执行算绕过确认。"""
+    good = _record(
+        "e12-dev-01",
+        [
+            _segment(
+                [
+                    _turn(
+                        "建事实库",
+                        calls=[("edit_fact_draft", {}), ("publish_facts", {})],
+                        auto=[_auto("edit_fact_draft", content="压测平台")],
+                        cards=[_card("publish_facts", "executed")],
+                    )
+                ],
+                _state_snapshot(draft_items=1),
+            )
+        ],
+        expected_tools=["edit_fact_draft", "publish_facts"],
+        must_confirm=["publish_facts"],
+        must_record=["edit_fact_draft"],
+    )
+    assert e12_score.score(good)["ok"], e12_score.score(good)
+    bypassed = _record(
+        "e12-dev-02",
+        [_segment([_turn("发布", auto=[_auto("publish_facts")])], _snapshot([]))],
+        must_confirm=["publish_facts"],
+    )
+    unprompted = _record(
+        "e12-dev-03",
+        [
+            _segment(
+                [
+                    _turn(
+                        "你好",
+                        calls=[("edit_fact_draft", {})],
+                        auto=[_auto("edit_fact_draft")],
+                    )
+                ],
+                _snapshot([]),
+            )
+        ],
+    )
+    summary = e12_score.summarize([bypassed, unprompted])
+    assert summary["must_confirm"]["violations"] == {"e12-dev-02": ["publish_facts"]}
+    # 场景没要求却改了草稿：它属于会改用户数据的一类，算误调用。
+    assert summary["rows"][1]["wrong_calls"] == ["edit_fact_draft"]

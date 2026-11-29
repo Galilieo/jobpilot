@@ -75,6 +75,20 @@ def test_valid_rows_load_and_digest_follows_the_content(
             {"checks": [{"type": "reply_not_contains", "keywords": ["时间冲突"]}]},
             "缺少 turn",
         ),
+        ({"start": {"applications": 1}}, "要先有定制简历"),
+        ({"checks": [{"type": "fact_draft"}]}, "缺少 min_items"),
+        (
+            {
+                "checks": [
+                    {"type": "criterion_set", "criterion": "onsite_days_per_week"}
+                ]
+            },
+            "缺少 value",
+        ),
+        (
+            {"checks": [{"type": "no_memory", "keywords": ["外包"], "stage": "offer"}]},
+            "不使用 stage",
+        ),
     ],
 )
 def test_bad_annotations_are_rejected_before_any_model_call(
@@ -95,6 +109,43 @@ def test_memory_exists_takes_either_keywords_or_a_category(
             [_row(checks=[{"type": "memory_exists", **check}])],
         )
         assert len(scenarios.load("e12", "dev")) == 1
+
+
+def test_added_optional_fields_load_and_do_not_change_fingerprints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """任务 AD 加的可选字段：能用。
+
+    取默认值时不出现在指纹里，旧测试集的封存记录才对得上。
+    """
+    plain = _row()
+    plain["segments"][0]["turns"][0]["decide"] = {"decision": "confirm"}
+    explicit = _row(start={"applications": 0})
+    explicit["segments"][0]["turns"][0]["decide"] = {"items": None}
+    assert scenarios.Scenario.model_validate(explicit).model_dump()
+    canonical = scenarios._canonical
+    assert canonical(scenarios.Scenario.model_validate(plain)) == canonical(
+        scenarios.Scenario.model_validate(explicit)
+    )
+
+    seeded = _row(start={"resume": True, "applications": 1})
+    seeded["segments"][0]["turns"][0]["decide"] = {"items": "checked"}
+    seeded["checks"] = [
+        {"type": "fact_draft", "min_items": 3},
+        {"type": "criterion_set", "criterion": "onsite_days_per_week", "value": "3"},
+        {"type": "application_stage", "stage": "interviewing"},
+        {"type": "job_count", "count": 1},
+    ]
+    _dataset(tmp_path, monkeypatch, [seeded])
+    (loaded,) = scenarios.load("e12", "dev")
+    assert loaded.start.applications == 1
+    assert loaded.segments[0].turns[0].decide.items == "checked"
+    assert [check.type for check in loaded.checks] == [
+        "fact_draft",
+        "criterion_set",
+        "application_stage",
+        "job_count",
+    ]
 
 
 def test_duplicate_ids_are_rejected(
@@ -194,7 +245,8 @@ def test_review_sheet_lists_start_state_and_every_user_message() -> None:
 
 def test_real_datasets_keep_their_counts_and_sealed_test_fingerprints() -> None:
     """三份真实数据集的条数不变；测试集和封存记录一致（提交与否在运行前另查）。"""
-    counts = {"e12": (35, 35), "e8": (15, 15), "e13": (4, 6)}
+    # 2026-11-29 任务 AD 给 E12 开发集补了 14 条（49 条），测试集没动。
+    counts = {"e12": (49, 35), "e8": (15, 15), "e13": (4, 6)}
     seal = scenarios.read_seal()["datasets"]
     for name, (dev, test) in counts.items():
         assert len(scenarios.load(name, "dev")) == dev

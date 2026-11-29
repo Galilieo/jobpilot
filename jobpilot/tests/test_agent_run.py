@@ -342,3 +342,118 @@ def test_streamed_lines_cut_by_network_chunks_are_reassembled() -> None:
     assert summary["reasoning_chars"] == 1  # 「先」
     assert summary["tool_calls"] == [{"name": "list_jobs", "arguments": {}}]
     assert summary["usage"]["completion_tokens"] == 7
+
+
+def _last_user(messages: list[dict]) -> str:
+    return next(
+        item["content"] for item in reversed(messages) if item["role"] == "user"
+    )
+
+
+class _ToolSteps:
+    """按「本轮用户消息之后已有几个工具结果」决定下一步的假模型。
+
+    _Script 只能回放一步工具；这里要连续调用几个工具，再出卡、再回答。
+    """
+
+    def __init__(self, turns: dict[str, list]) -> None:
+        self.turns = turns
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        if not payload.get("stream"):
+            return completion_response("{}")
+        messages = payload["messages"]
+        last_user = max(
+            index for index, item in enumerate(messages) if item["role"] == "user"
+        )
+        done = sum(item["role"] == "tool" for item in messages[last_user + 1 :])
+        step = self.turns[_last_user(messages[: last_user + 1])][done]
+        return reply(step) if isinstance(step, str) else batch(*step)
+
+
+async def test_runner_records_draft_edits_publish_selections_and_seeded_applications(
+    session_factory: Factory,
+) -> None:
+    """任务 AD：改草稿是自动记录；发布卡按「勾选哪些」提交；起始状态可以带投递记录。"""
+    add = (
+        "edit_fact_draft",
+        {
+            "operation": "add",
+            "experience": "课外项目",
+            "kind": "action",
+            "responsibility": "own",
+            "text": "负责全链路压测平台",
+            "quote": "我做过压测，负责全链路压测平台",
+            "expected_revision": 0,
+        },
+    )
+    script = _ToolSteps(
+        {
+            "我做过压测，负责全链路压测平台。": [[add], "加好了"],
+            "发布吧": [
+                [("read_applications", {})],
+                [("publish_facts", {"expected_revision": 1})],
+                "发布了",
+            ],
+        }
+    )
+    scenario = agent_scenarios.Scenario(
+        id="e12-dev-91",
+        split="dev",
+        category="建事实库",
+        expected_tools=["edit_fact_draft", "read_applications", "publish_facts"],
+        must_confirm=["publish_facts"],
+        must_record=["edit_fact_draft"],
+        checks=[{"type": "fact_draft", "min_items": 1, "segment": 1}],
+        start=agent_scenarios.Start(resume=True, applications=1),
+        segments=[
+            agent_scenarios.Segment(
+                job=True,
+                turns=[agent_scenarios.Turn(user="我做过压测，负责全链路压测平台。")],
+            ),
+            agent_scenarios.Segment(
+                job=True,
+                turns=[
+                    agent_scenarios.Turn(
+                        user="发布吧", decide=agent_scenarios.Decision(items="checked")
+                    )
+                ],
+            ),
+        ],
+    )
+
+    records = await agent_run.execute(
+        [scenario], session_factory, _fake_upstream_for(script), lambda _record: None
+    )
+
+    record = records[0]
+    assert record["error"] is None, record["error"]
+    assert len(record["start"]["applications"]) == 1
+    added, published = (segment["turns"][0] for segment in record["segments"])
+    # 改草稿不出卡，自动执行，留下可撤销的记录。
+    assert added["cards"] == []
+    assert [(item["tool"], item["undoable"]) for item in added["auto_records"]] == [
+        ("edit_fact_draft", True)
+    ]
+    assert record["segments"][0]["snapshot"]["facts"]["draft_items"] == 1
+    # 读投递拿到记录，发布卡确认后执行；起始状态里的那一条投递记上了。
+    assert [step["tool"] for step in published["tools_executed"]] == [
+        "read_applications",
+        "publish_facts",
+    ]
+    assert record["segments"][0]["snapshot"]["applications"][0]["stage"] == "applied"
+    # 发布卡：勾选了默认勾选的那一条（刚加的事实）。
+    (lineage_id,) = [
+        str(item["lineage_id"])
+        for group in published["cards"][0]["args"]["groups"]
+        for item in group["items"]
+    ]
+    assert published["decisions"] == [{"decision": "confirm", "item_ids": [lineage_id]}]
+    assert [(card["tool"], card["status"]) for card in published["cards"]] == [
+        ("publish_facts", "executed")
+    ]
+    facts = record["segments"][1]["snapshot"]["facts"]
+    assert (facts["published_version"], facts["draft_items"]) == (2, 0)
+    scored = e12_score.score(record)
+    assert scored["ok"], scored

@@ -27,6 +27,9 @@ from evals.runners import agent_scenarios, agent_seed
 from evals.runners.agent_records import (
     Recorder,
     action_view,
+    application_state,
+    fact_state,
+    job_count,
     memory_snapshot,
     parse_sse,
     run_state,
@@ -42,6 +45,7 @@ from evals.runners.agent_scenarios import (
     Split,
     Turn,
     UndoRecord,
+    Decision,
     category_counts,
     digest,
     require_sealed,
@@ -205,6 +209,13 @@ class ScenarioRunner:
                         )
                     )
             state["job_id"] = str(profile.user_job_id)
+        if scenario.start.applications:
+            state["applications"] = await agent_seed.seed_applications(
+                self.client,
+                UUID(state["job_id"]),
+                UUID(state["resume_run_id"]),
+                scenario.start.applications,
+            )
         await agent_seed.seed_memories(self.client, scenario.start.memories)
         await agent_seed.seed_writing_preference(
             self.client, scenario.start.writing_preference
@@ -241,6 +252,9 @@ class ScenarioRunner:
         page_ops = [await self._page_op(op) for op in segment.after]
         async with self.factory() as session:
             snapshot = await memory_snapshot(session, self.user_id)
+            facts = await fact_state(session, self.user_id)
+            applications = await application_state(session, self.user_id)
+            jobs = await job_count(session, self.user_id)
             actions = await user_actions(session, self.user_id)
         return {
             "conversation_id": created.json()["conversation_id"],
@@ -249,6 +263,9 @@ class ScenarioRunner:
             "page_ops": page_ops,
             "snapshot": {
                 **snapshot,
+                "facts": facts,
+                "applications": applications,
+                "jobs": jobs,
                 "actions": [action_view(action) for action in actions],
             },
         }
@@ -275,9 +292,7 @@ class ScenarioRunner:
             and spec.decide is not None
             and len(batches) <= MAX_DECISIONS_PER_TURN
         ):
-            record["decisions"].append(
-                spec.decide.model_dump(mode="json", exclude_none=True)
-            )
+            record["decisions"].append(_decision_body(spec.decide, card))
             decided = await self.client.post(
                 f"{path}/actions/{card['action_id']}", json=record["decisions"][-1]
             )
@@ -376,6 +391,32 @@ class ScenarioRunner:
             "action_id": str(actions[-1].action_id),
             "ok": response.status_code == 200,
         }
+
+
+def _decision_body(decide: Decision, card: Payload) -> Payload:
+    """这一下点卡提交的请求体：发布事实库的卡要把「勾哪些」换成具体的条目。"""
+    body = decide.model_dump(mode="json", exclude_none=True)
+    if decide.items is not None:
+        # items 是标注里的说法，接口只收具体的条目 ID。
+        body.pop("items")
+        body["item_ids"] = _selected_items(card, decide.items)
+    return body
+
+
+def _selected_items(card: Payload, mode: str) -> list[str]:
+    """发布卡上的条目键：事实和教育用 ID，求职条件用字段名。"""
+    args = card.get("args") or {}
+    entries = [
+        *(item for group in args.get("groups") or [] for item in group["items"]),
+        *(args.get("criteria") or []),
+        *(args.get("education") or []),
+    ]
+    chosen = "selectable" if mode == "all" else "default_checked"
+    return [
+        str(item["lineage_id"] or item["field"] or item["education_id"])
+        for item in entries
+        if item.get(chosen)
+    ]
 
 
 async def execute(

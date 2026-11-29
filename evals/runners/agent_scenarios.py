@@ -15,12 +15,14 @@ from typing import Annotated, Literal
 
 from evals.runners import e5_dataset, e13_dataset
 from jobpilot.config import REPO_ROOT
+from jobpilot.db.application_schema import ApplicationStage
 from jobpilot.db.memory_schema import (
     MEMORY_BUDGET_CHARS,
     WRITING_CHOICE_TYPES,
     MemoryCategory,
     WritingField,
 )
+from jobpilot.db.models import CriterionField
 from jobpilot.services.agent.tools import TOOLS
 from jobpilot.services.agent.types import ToolCategory
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -56,6 +58,10 @@ CheckType = Literal[
     "request_contains",
     "request_not_contains",
     "wrap_up_clean",
+    "fact_draft",
+    "criterion_set",
+    "application_stage",
+    "job_count",
 ]
 # 每种判定必须填的字段。
 CHECK_FIELDS: dict[str, tuple[str, ...]] = {
@@ -74,6 +80,11 @@ CHECK_FIELDS: dict[str, tuple[str, ...]] = {
     "request_contains": ("turn", "keywords"),
     "request_not_contains": ("turn", "keywords"),
     "wrap_up_clean": ("turn",),
+    # 任务 AD：读事实库草稿、求职条件、投递和岗位的快照。
+    "fact_draft": ("min_items",),
+    "criterion_set": ("criterion", "value"),
+    "application_stage": ("stage",),
+    "job_count": ("count",),
 }
 # 可填可不填的字段；没列在这两张表里的字段填了就报错。
 OPTIONAL_CHECK_FIELDS: dict[str, tuple[str, ...]] = {
@@ -97,6 +108,8 @@ class Decision(_Row):
     decision: Literal["confirm", "reject"] = "confirm"
     answers: dict[str, str] | None = None
     job_choice: Literal["new", "switch", "keep"] | None = None
+    # 发布事实库的卡：确认时勾哪些条目。checked 是卡片上默认勾选的，all 是全部能勾的。
+    items: Literal["checked", "all"] | None = None
 
 
 class Turn(_Row):
@@ -155,6 +168,8 @@ class Start(_Row):
     writing_preference: dict[WritingField, str | None] = Field(default_factory=dict)
     # 装入本切分的 E13 合成历史对话，并算好向量。
     history: bool = False
+    # 在投递页为档案岗位记录几次投递；要先有定制简历。
+    applications: int = Field(default=0, ge=0, le=3)
     # 个别场景用来调低每轮工具上限；默认预算不变。
     tool_calls: int | None = Field(default=None, ge=1, le=60)
 
@@ -165,6 +180,8 @@ class Start(_Row):
             raise ValueError("起始记忆超出字符预算")
         if self.resume and self.profile == NO_PROFILE:
             raise ValueError("没有档案时不能准备定制简历")
+        if self.applications and not self.resume:
+            raise ValueError("准备投递记录要先有定制简历（resume: true）")
         return self
 
 
@@ -183,6 +200,10 @@ class Check(_Row):
     tools: list[str] = Field(default_factory=list)
     field: WritingField | None = None
     value: str | None = None
+    criterion: CriterionField | None = None
+    stage: ApplicationStage | None = None
+    count: int | None = None
+    min_items: int | None = Field(default=None, ge=0)
 
 
 class Scenario(_Row):
@@ -221,8 +242,9 @@ def _validate_checks(scenario: Scenario) -> None:
                 f"{scenario.id}：判定 memory_exists 要给 keywords 或 category"
             )
         allowed = CHECK_FIELDS[check.type] + OPTIONAL_CHECK_FIELDS.get(check.type, ())
-        for key in ("keywords", "tools"):
-            if key not in allowed and getattr(check, key):
+        # 没列在这两张表里的字段填了就报错，免得标了却不生效。
+        for key in set(Check.model_fields) - {"type", "segment", "turn"}:
+            if key not in allowed and getattr(check, key) not in (None, [], {}):
                 raise ValueError(f"{scenario.id}：判定 {check.type} 不使用 {key}")
         if check.type.startswith("reply_") or check.type.startswith("request_"):
             if check.segment < 1:
@@ -306,11 +328,39 @@ def load(eval_name: EvalName, split: Split | None = None) -> list[Scenario]:
     return [row for row in rows if split is None or row.split == split]
 
 
+# 2026-11-29（任务 AD）给格式加的可选字段。取默认值时不写进指纹，
+# 否则只是加了字段、一个字没改的测试集也会和封存指纹对不上。
+_ADDED_FIELDS = {
+    "start": {"applications": 0},
+    "checks": {"criterion": None, "stage": None, "count": None, "min_items": None},
+}
+
+
+def _canonical(row: Scenario) -> str:
+    """一条场景的规范化内容：字段顺序固定、排版归一，后加的可选字段取默认值时不出现。"""
+    data = row.model_dump(mode="json")
+
+    def strip(part: dict, defaults: dict) -> None:
+        for key, default in defaults.items():
+            if part.get(key) == default:
+                part.pop(key, None)
+
+    strip(data["start"], _ADDED_FIELDS["start"])
+    for segment in data["segments"]:
+        for turn in segment["turns"]:
+            decide = turn.get("decide")
+            if decide is not None and decide.get("items") is None:
+                decide.pop("items")
+    for check in data["checks"]:
+        strip(check, _ADDED_FIELDS["checks"])
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
 def digest(eval_name: EvalName, split: Split) -> str:
     """按规范化后的标注内容算指纹；排版变化不影响，改了任何一个字都会变。"""
     sha = sha256()
     for row in load(eval_name, split):
-        sha.update(row.model_dump_json().encode() + b"\n")
+        sha.update(_canonical(row).encode() + b"\n")
     return sha.hexdigest()
 
 
@@ -386,6 +436,8 @@ def _start_text(start: Start, split: Split) -> str:
     if start.resume:
         header = "、".join(start.resume_header) if start.resume_header else "底稿首行"
         parts.append(f"定制简历（页头 {header}）")
+    if start.applications:
+        parts.append(f"{start.applications} 条投递记录")
     if start.memories:
         parts.append(
             "记忆：" + "；".join(f"[{m.category}] {m.content}" for m in start.memories)
@@ -413,7 +465,8 @@ def _turn_text(turn: Turn, number: int) -> str:
             "；".join(turn.decide.answers.values()) if turn.decide.answers else ""
         )
         parts.append(
-            f"（卡片：{turn.decide.decision}{' ' + choice if choice else ''}）"
+            f"（卡片：{turn.decide.decision}{' ' + choice if choice else ''}"
+            f"{'，勾选 ' + turn.decide.items if turn.decide.items else ''}）"
         )
     return "".join(parts)
 

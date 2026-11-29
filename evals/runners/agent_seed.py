@@ -5,7 +5,7 @@
 
 from collections import OrderedDict
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -202,6 +202,34 @@ async def seed_tailored_resume(
     )
     await session.flush()
     return run.run_id
+
+
+async def seed_applications(
+    client: httpx.AsyncClient, job_id: UUID, resume_run_id: UUID, count: int
+) -> list[str]:
+    """在投递页为档案岗位记录几次投递（走真实接口，冻结这份定制简历）。"""
+    resume = (
+        await client.get(f"/api/tailor-runs/{resume_run_id}/resume")
+    ).json()
+    ids: list[str] = []
+    for index in range(count):
+        # 固定的过去日期：投递日期不能晚于今天。
+        applied_on = date(2026, 11, 3) + timedelta(days=4 * index)
+        response = await client.post(
+            "/api/applications",
+            json={
+                "job_id": str(job_id),
+                "resume_version_id": resume["version_id"],
+                "applied_at": applied_on.isoformat(),
+            },
+            headers={"Idempotency-Key": str(uuid4())},
+        )
+        if response.status_code != 201:
+            raise RuntimeError(
+                f"起始投递记录写入失败：{response.status_code} {response.text}"
+            )
+        ids.append(response.json()["application_id"])
+    return ids
 
 
 async def seed_memories(client: httpx.AsyncClient, memories: list[MemorySeed]) -> None:

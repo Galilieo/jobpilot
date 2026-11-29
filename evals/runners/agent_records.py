@@ -13,6 +13,8 @@ from uuid import UUID
 
 import httpx
 from evals.runners.w_budget import call_cost
+from jobpilot.db import applications as records
+from jobpilot.db.jobs import list_user_jobs
 from jobpilot.db.memories import find_writing_preference
 from jobpilot.db.models import (
     ActionStatus,
@@ -22,6 +24,7 @@ from jobpilot.db.models import (
     MessageRole,
     ModelCall,
 )
+from jobpilot.services import drafts
 from jobpilot.services.agent.citations import (
     resolve_citation_locators,
     stored_citations_of,
@@ -291,6 +294,58 @@ async def memory_snapshot(session: AsyncSession, user_id: UUID) -> Payload:
         if preference is not None
         else None,
     }
+
+
+async def fact_state(session: AsyncSession, user_id: UUID) -> Payload:
+    """一段对话结束时的事实库：已发布版本的概况和草稿里的条目、求职条件。"""
+    latest = await drafts.latest_fact_set(session, user_id)
+    draft = await drafts.read_draft(session, user_id)
+    items = drafts.items_of(draft)
+    return {
+        "published_version": latest.version if latest else None,
+        "published_facts": len(await drafts.facts_in(session, user_id, latest.fact_set_id))
+        if latest
+        else 0,
+        "draft_items": len(items),
+        "draft_pending": sum(
+            item.status is drafts.ItemStatus.PENDING for item in items
+        ),
+        "draft_criteria": [_criterion(item) for item in drafts.draft_criteria_of(draft)],
+        "published_criteria": [
+            _criterion(row)
+            for row in await drafts.criteria_in(session, user_id, latest.fact_set_id)
+        ]
+        if latest
+        else [],
+    }
+
+
+def _criterion(row: Any) -> Payload:
+    return {
+        # 已发布的行上字段是字符串，草稿里是枚举。
+        "field": str(row.field),
+        "int_value": row.int_value,
+        "text_value": row.text_value,
+        "list_value": row.list_value,
+    }
+
+
+async def application_state(session: AsyncSession, user_id: UUID) -> list[Payload]:
+    """一段对话结束时的投递记录：阶段、日期、渠道。"""
+    return [
+        {
+            "application_id": str(row.application_id),
+            "job_id": str(row.user_job_id) if row.user_job_id else None,
+            "stage": row.stage,
+            "applied_at": row.applied_at.isoformat(),
+            "channel": row.channel,
+        }
+        for row, _ in await records.list_applications(user_id, session, None)
+    ]
+
+
+async def job_count(session: AsyncSession, user_id: UUID) -> int:
+    return len(await list_user_jobs(session, user_id))
 
 
 async def user_actions(session: AsyncSession, user_id: UUID) -> list[AgentAction]:
