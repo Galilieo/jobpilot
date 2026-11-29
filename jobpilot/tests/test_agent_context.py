@@ -7,6 +7,7 @@ import httpx
 
 from jobpilot.api.deps import get_model_client
 from jobpilot.main import app
+from jobpilot.services.agent.read_tools import today_local
 from jobpilot.services.prompts import load_prompt
 from jobpilot.tests.test_agent_api import (
     batch,
@@ -51,8 +52,9 @@ async def test_next_turn_sends_prior_steps_and_only_current_attachment(
             "role": "system",
             "content": load_prompt("agent").text + "\n任务状态\n"
             '<untrusted_data label="task_state">\n'
-            '{"binding_revision":0,"facts":null,"active_card":null,"job":null,'
-            '"match":"未匹配","resume":null}\n</untrusted_data>',
+            f'{{"today":"{today_local()}","binding_revision":0,"facts":null,'
+            '"active_card":null,"job":null,"match":"未匹配","resume":null}\n'
+            "</untrusted_data>",
         },
         {"role": "user", "content": "先看看岗位"},
         {

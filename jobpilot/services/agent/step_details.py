@@ -48,12 +48,18 @@ def _read_job(result: Payload) -> Payload:
 
 
 def _read_facts(result: Payload) -> Payload:
-    return {
+    detail: Payload = {
         "version": result.get("version"),
         "facts": len(result.get("facts", [])),
         "criteria": len(result.get("criteria", [])),
         "education": len(result.get("education", [])),
     }
+    # 还没发布过时界面上要说明是正常状态，草稿里有几条在等确认。
+    if result.get("published") is False:
+        detail["published"] = False
+    if result.get("draft"):
+        detail["draft_pending"] = result["draft"]["pending"]
+    return detail
 
 
 def _read_match_report(result: Payload) -> Payload:

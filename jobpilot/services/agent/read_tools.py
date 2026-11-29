@@ -1,10 +1,12 @@
-"""Agent 读取工具从登录身份加载岗位、发布事实、报告和简历。"""
+"""Agent 读取工具从登录身份加载岗位、发布事实、草稿概况、报告和简历。"""
 
 from dataclasses import asdict
+from datetime import UTC, datetime
 from hashlib import sha256
 from json import dumps
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -40,6 +42,15 @@ from jobpilot.services.resume_content import ResumeContent
 from jobpilot.services.resume_versions import ResumeNotFoundError, load_resume
 
 _MAX_ROWS = 30
+# 任务状态里的日期按北京时间算：用户在国内，判断「今天」要用同一个日历，
+# 不能用服务器的 UTC 日期（凌晨两国的日期不同）。
+LOCAL_ZONE = ZoneInfo("Asia/Shanghai")
+
+
+def today_local(now: datetime | None = None) -> str:
+    """今天的日期（ISO 格式，北京时间）。"""
+    current = datetime.now(UTC) if now is None else now
+    return current.astimezone(LOCAL_ZONE).date().isoformat()
 
 
 async def job_for_tool(
@@ -87,6 +98,12 @@ async def read_job(context: ToolContext, args: JobArgs) -> Payload:
 
 
 async def read_facts(context: ToolContext, args: FactsArgs) -> Payload:
+    """读最新（或指定）的已发布版本。
+
+    还没发布过不是错误：新账号的正常状态。返回 published=false 和草稿里待确认的条数，
+    模型据此提议导入或发布，而不是报「读取失败」。指定了版本 ID 却找不到（包括别人的）
+    仍然是 404。
+    """
     user_id = context.agent.user_id
     async with context.agent.sessions() as session:
         if args.fact_set_id is None:
@@ -97,15 +114,30 @@ async def read_facts(context: ToolContext, args: FactsArgs) -> Payload:
                     FactSet.user_id == user_id, FactSet.fact_set_id == args.fact_set_id
                 )
             )
-        if fact_set is None:
-            raise ToolError("已发布事实库不存在", 404)
-        inputs = await load_match_inputs(session, user_id, fact_set.fact_set_id)
+            if fact_set is None:
+                raise ToolError("事实库版本不存在", 404)
+        inputs = (
+            await load_match_inputs(session, user_id, fact_set.fact_set_id)
+            if fact_set is not None
+            else None
+        )
+        draft = await drafts.read_draft(session, user_id)
+        pending = sum(
+            item.status is drafts.ItemStatus.PENDING for item in drafts.items_of(draft)
+        )
     return {
-        "fact_set_id": str(fact_set.fact_set_id),
-        "version": fact_set.version,
-        "facts": [fact.model_dump(mode="json") for fact in inputs.facts],
-        "criteria": [asdict(item) for item in inputs.criteria],
-        "education": [asdict(item) for item in inputs.education],
+        "published": fact_set is not None,
+        **(
+            {"fact_set_id": str(fact_set.fact_set_id), "version": fact_set.version}
+            if fact_set is not None
+            else {}
+        ),
+        "facts": [fact.model_dump(mode="json") for fact in inputs.facts]
+        if inputs
+        else [],
+        "criteria": [asdict(item) for item in inputs.criteria] if inputs else [],
+        "education": [asdict(item) for item in inputs.education] if inputs else [],
+        "draft": {"pending": pending, "revision": drafts.revision_of(draft)},
     }
 
 
@@ -218,6 +250,7 @@ async def current_job_summary(
         await latest_confirmation(user_id, session, latest.run_id) if latest else None
     )
     state = {
+        "today": today_local(),
         "binding_revision": conversation.job_binding_revision,
         "facts": {"id": str(fact.fact_set_id), "version": fact.version}
         if fact

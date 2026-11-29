@@ -165,10 +165,14 @@ function jobLines(group: StepGroup): DetailLine[] {
 }
 
 function factsLine(detail: Detail): string {
+  const pending = count(detail.draft_pending)
+  const waiting = pending > 0 ? ` · 草稿里 ${pending} 条待确认` : ''
+  // 还没发布过不是错误，是新账号的正常状态，要和「读取失败」区分开。
+  if (detail.published === false) return `还没发布事实库${waiting}`
   const parts = [`第 ${count(detail.version)} 版`, `${count(detail.facts)} 条事实`]
   if (count(detail.criteria) > 0) parts.push(`${count(detail.criteria)} 条求职条件`)
   if (count(detail.education) > 0) parts.push(`${count(detail.education)} 段教育`)
-  return parts.join(' · ')
+  return parts.join(' · ') + waiting
 }
 
 function reportLines(detail: Detail): DetailLine[] {

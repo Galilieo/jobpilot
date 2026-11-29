@@ -292,6 +292,35 @@ describe('展开看每次调用的细节', () => {
     ])
   })
 
+  it('还没发布事实库时写明是正常状态和草稿里待确认的条数，已发布的把待确认条数放在末尾', () => {
+    const line = (detail: Record<string, unknown>) =>
+      detailLines(
+        groupSteps([{ key: 'd1', tool: 'read_facts', status: 'success', result: { detail } }])[0],
+      )
+    expect(
+      line({
+        version: null,
+        facts: 0,
+        criteria: 0,
+        education: 0,
+        published: false,
+        draft_pending: 3,
+      }),
+    ).toEqual([{ key: 'facts', text: '还没发布事实库 · 草稿里 3 条待确认' }])
+    expect(
+      line({
+        version: null,
+        facts: 0,
+        criteria: 0,
+        education: 0,
+        published: false,
+      }),
+    ).toEqual([{ key: 'facts', text: '还没发布事实库' }])
+    expect(line({ version: 2, facts: 24, criteria: 0, education: 0, draft_pending: 1 })).toEqual([
+      { key: 'facts', text: '第 2 版 · 24 条事实 · 草稿里 1 条待确认' },
+    ])
+  })
+
   it('没有细节的动作不能再展开；有细节的点开逐条列出，岗位可点', async () => {
     const user = userEvent.setup()
     renderWithProviders(

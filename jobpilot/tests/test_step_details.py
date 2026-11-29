@@ -37,6 +37,19 @@ def test_facts_and_report_are_counted_not_copied() -> None:
         "criteria": 1,
         "education": 0,
     }
+    unpublished = {
+        "published": False,
+        "facts": [],
+        "draft": {"pending": 3, "revision": 1},
+    }
+    assert step_detail("read_facts", unpublished) == {
+        "version": None,
+        "facts": 0,
+        "criteria": 0,
+        "education": 0,
+        "published": False,
+        "draft_pending": 3,
+    }
     report = {"items": [{}, {}, {}], "main_gaps": ["甲", "乙", "丙", "丁"]}
     assert step_detail("read_match_report", report) == {
         "items": 3,
