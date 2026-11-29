@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg viewBox="0 0 1369 484" role="img" lang="zh-TW" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-node-ui="" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" data-reader-primary-text="14" style="--flow-cycle: 5.209s; width: 1369px; height: 484px; min-width: 0px;" width="1369" height="484" xmlns="http://www.w3.org/2000/svg"><style>
+<svg viewBox="0 0 1369 484" role="img" lang="zh-CN" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-node-ui="" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" data-reader-primary-text="14" style="--flow-cycle: 5.209s; width: 1369px; height: 484px; min-width: 0px;" width="1369" height="484" xmlns="http://www.w3.org/2000/svg"><style>
 /*
 JetBrains Mono variable WOFF2 subsets from Google Fonts service revision v24.
 These fixed bytes are shared by the viewer and its SVG/raster exports.
@@ -946,8 +946,8 @@ Brand names, logos, and trademarks remain the property of their respective
 owners. This notice records provenance and known terms; it does not grant rights
 that Archify does not hold, and it does not state that every packaged mark has
 been cleared for every commercial, promotional, or redistributive use.</metadata>
-        <title id="archify-diagram-title">JobPilot｜對話與改寫架構</title>
-        <desc id="archify-diagram-description">由 Archify 產生的架構圖。</desc>
+        <title id="archify-diagram-title">JobPilot｜对话与改写架构</title>
+        <desc id="archify-diagram-description">由 Archify 生成的架构图。</desc>
         <!-- Definitions -->
         <defs>
           <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
@@ -1001,52 +1001,52 @@ been cleared for every commercial, promotional, or redistributive use.</metadata
         </g>
         <g data-graph-role="automatic-crossover" style="--step:1">
           <path data-graph-role="automatic-crossover-underlay" d="M 485 253 L 532.5 253 Q 540.5 253 540.5 245 L 540.5 111 Q 540.5 103 548.5 103 L 596 103" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="api" data-edge-to="agent" data-edge-label="啟動／恢復對話" data-edge-key="1" data-edge-id="api-agent" data-composition-points="485,253;540.5,253;540.5,103;596,103" data-composition-crossover="halo" data-composition-independent="true" d="M 485 253 L 532.5 253 Q 540.5 253 540.5 245 L 540.5 111 Q 540.5 103 548.5 103 L 596 103" class="a-emphasis" data-animate="edge" style="--step: 1;" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-edge-from="api" data-edge-to="agent" data-edge-label="启动或恢复对话" data-edge-key="1" data-edge-id="api-agent" data-composition-points="485,253;540.5,253;540.5,103;596,103" data-composition-crossover="halo" data-composition-independent="true" d="M 485 253 L 532.5 253 Q 540.5 253 540.5 245 L 540.5 111 Q 540.5 103 548.5 103 L 596 103" class="a-emphasis" data-animate="edge" style="--step: 1;" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:2">
           <path data-graph-role="automatic-crossover-underlay" d="M 691 130 L 691 348" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="agent" data-edge-to="tailor" data-edge-label="呼叫改寫工具" data-edge-key="2" data-edge-id="agent-tailor" data-composition-points="691,130;691,348" data-composition-crossover="halo" data-composition-independent="true" d="M 691 130 L 691 348" class="a-emphasis" data-animate="edge" style="--step: 2;" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-edge-from="agent" data-edge-to="tailor" data-edge-label="调用改写工具" data-edge-key="2" data-edge-id="agent-tailor" data-composition-points="691,130;691,348" data-composition-crossover="halo" data-composition-independent="true" d="M 691 130 L 691 348" class="a-emphasis" data-animate="edge" style="--step: 2;" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:3">
           <path data-graph-role="automatic-crossover-underlay" d="M 469 294 L 469 381 Q 469 389 477 389 L 596 389" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="api" data-edge-to="tailor" data-edge-label="崗位頁啟動" data-edge-key="3" data-edge-id="api-tailor" data-composition-points="469,294;469,389;596,389" data-composition-crossover="halo" data-composition-independent="true" d="M 469 294 L 469 381 Q 469 389 477 389 L 596 389" class="a-default" data-animate="edge" style="--step: 3;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-edge-from="api" data-edge-to="tailor" data-edge-label="岗位页启动" data-edge-key="3" data-edge-id="api-tailor" data-composition-points="469,294;469,389;596,389" data-composition-crossover="halo" data-composition-independent="true" d="M 469 294 L 469 381 Q 469 389 477 389 L 596 389" class="a-default" data-animate="edge" style="--step: 3;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:4">
           <path data-graph-role="automatic-crossover-underlay" d="M 786 89 L 906 89" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="agent" data-edge-to="retrieval" data-edge-label="按需搜尋" data-edge-key="4" data-edge-id="agent-search" data-composition-points="786,89;906,89" data-composition-crossover="halo" data-composition-independent="true" d="M 786 89 L 906 89" class="a-default" data-animate="edge" style="--step: 4;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-edge-from="agent" data-edge-to="retrieval" data-edge-label="按需搜索" data-edge-key="4" data-edge-id="agent-search" data-composition-points="786,89;906,89" data-composition-crossover="halo" data-composition-independent="true" d="M 786 89 L 906 89" class="a-default" data-animate="edge" style="--step: 4;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:5">
           <path data-graph-role="automatic-crossover-underlay" d="M 1082 96 L 1193 96" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="retrieval" data-edge-to="ollama" data-edge-label="取得查詢向量" data-edge-key="5" data-edge-id="search-embed" data-composition-points="1082,96;1193,96" data-composition-crossover="halo" data-composition-independent="true" d="M 1082 96 L 1193 96" class="a-default" data-animate="edge" style="--step: 5;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-edge-from="retrieval" data-edge-to="ollama" data-edge-label="获取查询向量" data-edge-key="5" data-edge-id="search-embed" data-composition-points="1082,96;1193,96" data-composition-crossover="halo" data-composition-independent="true" d="M 1082 96 L 1193 96" class="a-default" data-animate="edge" style="--step: 5;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:6">
           <path data-graph-role="automatic-crossover-underlay" d="M 994 130 L 994 348" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="retrieval" data-edge-to="database" data-edge-label="向量／全文查詢" data-edge-key="6" data-edge-id="search-db" data-composition-points="994,130;994,348" data-composition-crossover="halo" data-composition-independent="true" d="M 994 130 L 994 348" class="a-default" data-animate="edge" style="--step: 6;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-edge-from="retrieval" data-edge-to="database" data-edge-label="向量或全文查询" data-edge-key="6" data-edge-id="search-db" data-composition-points="994,130;994,348" data-composition-crossover="halo" data-composition-independent="true" d="M 994 130 L 994 348" class="a-default" data-animate="edge" style="--step: 6;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:7">
           <path data-graph-role="automatic-crossover-underlay" d="M 786 103 L 838 103 Q 846 103 846 111 L 846 367 Q 846 375 854 375 L 906 375" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="agent" data-edge-to="database" data-edge-label="保存檢查點" data-edge-key="7" data-edge-id="agent-db" data-composition-points="786,103;846,103;846,375;906,375" data-composition-crossover="halo" data-composition-independent="true" d="M 786 103 L 838 103 Q 846 103 846 111 L 846 367 Q 846 375 854 375 L 906 375" class="a-default" data-animate="edge" style="--step: 7;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-edge-from="agent" data-edge-to="database" data-edge-label="保存检查点" data-edge-key="7" data-edge-id="agent-db" data-composition-points="786,103;846,103;846,375;906,375" data-composition-crossover="halo" data-composition-independent="true" d="M 786 103 L 838 103 Q 846 103 846 111 L 846 367 Q 846 375 854 375 L 906 375" class="a-default" data-animate="edge" style="--step: 7;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:8">
           <path data-graph-role="automatic-crossover-underlay" d="M 786 390.05 L 906 390.05" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="tailor" data-edge-to="database" data-edge-label="保存版本與引用" data-edge-key="8" data-edge-id="tailor-db" data-composition-points="786,390.05;906,390.05" data-composition-crossover="halo" data-composition-independent="true" d="M 786 390.05 L 906 390.05" class="a-emphasis" data-animate="edge" style="--step: 8;" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-edge-from="tailor" data-edge-to="database" data-edge-label="保存版本与引用" data-edge-key="8" data-edge-id="tailor-db" data-composition-points="786,390.05;906,390.05" data-composition-crossover="halo" data-composition-independent="true" d="M 786 390.05 L 906 390.05" class="a-emphasis" data-animate="edge" style="--step: 8;" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:9">
           <path data-graph-role="automatic-crossover-underlay" d="M 596 87.95 L 491 87.95" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="agent" data-edge-to="gateway" data-edge-label="對話推理" data-edge-key="9" data-edge-id="agent-gateway" data-composition-points="596,87.95;491,87.95" data-composition-crossover="halo" data-composition-independent="true" d="M 596 87.95 L 491 87.95" class="a-default" data-animate="edge" style="--step: 9;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-edge-from="agent" data-edge-to="gateway" data-edge-label="对话推理" data-edge-key="9" data-edge-id="agent-gateway" data-composition-points="596,87.95;491,87.95" data-composition-crossover="halo" data-composition-independent="true" d="M 596 87.95 L 491 87.95" class="a-default" data-animate="edge" style="--step: 9;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:10">
           <path data-graph-role="automatic-crossover-underlay" d="M 596 375 L 551.5 375 Q 543.5 375 543.5 367 L 543.5 111 Q 543.5 103 535.5 103 L 491 103" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="tailor" data-edge-to="gateway" data-edge-label="改寫與語意檢查" data-edge-key="10" data-edge-id="tailor-gateway" data-composition-points="596,375;543.5,375;543.5,103;491,103" data-composition-crossover="halo" data-composition-independent="true" d="M 596 375 L 551.5 375 Q 543.5 375 543.5 367 L 543.5 111 Q 543.5 103 535.5 103 L 491 103" class="a-default" data-animate="edge" style="--step: 10;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-edge-from="tailor" data-edge-to="gateway" data-edge-label="改写与语义检查" data-edge-key="10" data-edge-id="tailor-gateway" data-composition-points="596,375;543.5,375;543.5,103;491,103" data-composition-crossover="halo" data-composition-independent="true" d="M 596 375 L 551.5 375 Q 543.5 375 543.5 367 L 543.5 111 Q 543.5 103 535.5 103 L 491 103" class="a-default" data-animate="edge" style="--step: 10;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:11">
           <path data-graph-role="automatic-crossover-underlay" d="M 319 96 L 200 96" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="gateway" data-edge-to="deepseek" data-edge-label="送出脫敏請求" data-edge-key="11" data-edge-id="gateway-provider" data-composition-points="319,96;200,96" data-composition-crossover="halo" data-composition-independent="true" d="M 319 96 L 200 96" class="a-security" data-animate="edge" style="--step: 11;" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-edge-from="gateway" data-edge-to="deepseek" data-edge-label="发送脱敏请求" data-edge-key="11" data-edge-id="gateway-provider" data-composition-points="319,96;200,96" data-composition-crossover="halo" data-composition-independent="true" d="M 319 96 L 200 96" class="a-security" data-animate="edge" style="--step: 11;" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         </g>
 
         <!-- Components -->
-        <g id="node-browser" data-node-id="browser" data-node-label="React 網頁" tabindex="0" role="button" aria-label="聚焦React 網頁，對話、確認卡與簡歷面板, 架構元件" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="對話、確認卡與簡歷面板" data-node-context="架構元件">
-          <title>React 網頁 · 對話、確認卡與簡歷面板 · 架構元件</title>
+        <g id="node-browser" data-node-id="browser" data-node-label="React 网页" tabindex="0" role="button" aria-label="聚焦React 网页，对话、确认卡与简历面板, 架构组件" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="对话、确认卡与简历面板" data-node-context="架构组件">
+          <title>React 网页 · 对话、确认卡与简历面板 · 架构组件</title>
           <rect x="36" y="226" width="172" height="68" rx="8" class="c-mask"/>
           <rect x="36" y="226" width="172" height="68" rx="8" class="c-frontend" data-animate="node" style="--step: 0; --flow-node-name: archify-relay-node-0;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(42 232) scale(0.6875)">
@@ -1055,90 +1055,90 @@ been cleared for every commercial, promotional, or redistributive use.</metadata
             <circle cx="4.1" cy="4.8" r=".7" class="sigil-fill"/>
             <circle cx="6.3" cy="4.8" r=".7" class="sigil-fill"/>
           </g>
-          <text data-node-label="" x="122" y="258" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">React 網頁</text>
-        <text x="122" y="274" class="t-muted" font-size="9" text-anchor="middle">對話、確認卡與簡歷面板</text>
+          <text data-node-label="" x="122" y="258" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">React 网页</text>
+        <text x="122" y="274" class="t-muted" font-size="9" text-anchor="middle">对话、确认卡与简历面板</text>
         </g>
 
-        <g id="node-api" data-node-id="api" data-node-label="FastAPI" tabindex="0" role="button" aria-label="聚焦FastAPI，Session 登入與歸屬檢查, 架構元件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Session 登入與歸屬檢查" data-node-context="架構元件">
-          <title>FastAPI · Session 登入與歸屬檢查 · 架構元件</title>
+        <g id="node-api" data-node-id="api" data-node-label="FastAPI" tabindex="0" role="button" aria-label="聚焦FastAPI，登录会话与归属检查, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="登录会话与归属检查" data-node-context="架构组件">
+          <title>FastAPI · 登录会话与归属检查 · 架构组件</title>
           <rect x="319" y="226" width="166" height="68" rx="8" class="c-mask"/>
           <rect x="319" y="226" width="166" height="68" rx="8" class="c-backend" data-animate="node" style="--step: 1; --flow-node-name: archify-relay-node-1;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(325 232) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
           <text data-node-label="" x="402" y="258" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">FastAPI</text>
-        <text x="402" y="274" class="t-muted" font-size="9" text-anchor="middle">Session 登入與歸屬檢查</text>
+        <text x="402" y="274" class="t-muted" font-size="9" text-anchor="middle">登录会话与归属检查</text>
         </g>
 
-        <g id="node-agent" data-node-id="agent" data-node-label="LangGraph 對話 Agent" tabindex="0" role="button" aria-label="聚焦LangGraph 對話 Agent，工具調度與確認後續跑, 架構元件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="工具調度與確認後續跑" data-node-context="架構元件">
-          <title>LangGraph 對話 Agent · 工具調度與確認後續跑 · 架構元件</title>
+        <g id="node-agent" data-node-id="agent" data-node-label="LangGraph 对话 Agent" tabindex="0" role="button" aria-label="聚焦LangGraph 对话 Agent，工具调度与确认后恢复, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="工具调度与确认后恢复" data-node-context="架构组件">
+          <title>LangGraph 对话 Agent · 工具调度与确认后恢复 · 架构组件</title>
           <rect x="596" y="62" width="190" height="68" rx="8" class="c-mask"/>
           <rect x="596" y="62" width="190" height="68" rx="8" class="c-backend" data-animate="node" style="--step: 2; --flow-node-name: archify-relay-node-2;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(602 68) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" x="691" y="94" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">LangGraph 對話 Agent</text>
-        <text x="691" y="110" class="t-muted" font-size="9" text-anchor="middle">工具調度與確認後續跑</text>
+          <text data-node-label="" x="691" y="94" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">LangGraph 对话 Agent</text>
+        <text x="691" y="110" class="t-muted" font-size="9" text-anchor="middle">工具调度与确认后恢复</text>
         </g>
 
-        <g id="node-retrieval" data-node-id="retrieval" data-node-label="跨對話檢索" tabindex="0" role="button" aria-label="聚焦跨對話檢索，向量優先，附原訊息定位, 架構元件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="向量優先，附原訊息定位" data-node-context="架構元件">
-          <title>跨對話檢索 · 向量優先，附原訊息定位 · 架構元件</title>
+        <g id="node-retrieval" data-node-id="retrieval" data-node-label="跨对话检索" tabindex="0" role="button" aria-label="聚焦跨对话检索，向量优先，附原消息定位, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="向量优先，附原消息定位" data-node-context="架构组件">
+          <title>跨对话检索 · 向量优先，附原消息定位 · 架构组件</title>
           <rect x="906" y="62" width="176" height="68" rx="8" class="c-mask"/>
           <rect x="906" y="62" width="176" height="68" rx="8" class="c-backend" data-animate="node" style="--step: 5; --flow-node-name: archify-relay-node-6;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(912 68) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" x="994" y="94" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">跨對話檢索</text>
-        <text x="994" y="110" class="t-muted" font-size="9" text-anchor="middle">向量優先，附原訊息定位</text>
+          <text data-node-label="" x="994" y="94" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">跨对话检索</text>
+        <text x="994" y="110" class="t-muted" font-size="9" text-anchor="middle">向量优先，附原消息定位</text>
         </g>
 
-        <g id="node-ollama" data-node-id="ollama" data-node-label="本機 Ollama" tabindex="0" role="button" aria-label="聚焦本機 Ollama，bge-m3 文字嵌入模型, 架構元件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="bge-m3 文字嵌入模型" data-node-context="架構元件">
-          <title>本機 Ollama · bge-m3 文字嵌入模型 · 架構元件</title>
+        <g id="node-ollama" data-node-id="ollama" data-node-label="本机 Ollama" tabindex="0" role="button" aria-label="聚焦本机 Ollama，bge-m3 文本嵌入模型, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="bge-m3 文本嵌入模型" data-node-context="架构组件">
+          <title>本机 Ollama · bge-m3 文本嵌入模型 · 架构组件</title>
           <rect x="1193" y="62" width="136" height="68" rx="8" class="c-mask"/>
           <rect x="1193" y="62" width="136" height="68" rx="8" class="c-backend" data-animate="node" style="--step: 6; --flow-node-name: archify-relay-node-8;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1199 68) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" x="1261" y="94" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">本機 Ollama</text>
-        <text x="1261" y="110" class="t-muted" font-size="9" text-anchor="middle">bge-m3 文字嵌入模型</text>
+          <text data-node-label="" x="1261" y="94" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">本机 Ollama</text>
+        <text x="1261" y="110" class="t-muted" font-size="9" text-anchor="middle">bge-m3 文本嵌入模型</text>
         </g>
 
-        <g id="node-tailor" data-node-id="tailor" data-node-label="LangGraph 改寫流程" tabindex="0" role="button" aria-label="聚焦LangGraph 改寫流程，配對、分塊改寫、三層檢查, 架構元件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="配對、分塊改寫、三層檢查" data-node-context="架構元件">
-          <title>LangGraph 改寫流程 · 配對、分塊改寫、三層檢查 · 架構元件</title>
+        <g id="node-tailor" data-node-id="tailor" data-node-label="LangGraph 改写流程" tabindex="0" role="button" aria-label="聚焦LangGraph 改写流程，匹配、分块改写、三层检查, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="匹配、分块改写、三层检查" data-node-context="架构组件">
+          <title>LangGraph 改写流程 · 匹配、分块改写、三层检查 · 架构组件</title>
           <rect x="596" y="348" width="190" height="68" rx="8" class="c-mask"/>
           <rect x="596" y="348" width="190" height="68" rx="8" class="c-backend" data-animate="node" style="--step: 3; --flow-node-name: archify-relay-node-3;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(602 354) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" x="691" y="380" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">LangGraph 改寫流程</text>
-        <text x="691" y="396" class="t-muted" font-size="9" text-anchor="middle">配對、分塊改寫、三層檢查</text>
+          <text data-node-label="" x="691" y="380" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">LangGraph 改写流程</text>
+        <text x="691" y="396" class="t-muted" font-size="9" text-anchor="middle">匹配、分块改写、三层检查</text>
         </g>
 
-        <g id="node-gateway" data-node-id="gateway" data-node-label="模型閘道" tabindex="0" role="button" aria-label="聚焦模型閘道，個資遮蔽、額度與呼叫帳本, 架構元件" aria-pressed="false" data-node-kind="security" data-node-sublabel="個資遮蔽、額度與呼叫帳本" data-node-context="架構元件">
-          <title>模型閘道 · 個資遮蔽、額度與呼叫帳本 · 架構元件</title>
+        <g id="node-gateway" data-node-id="gateway" data-node-label="模型网关" tabindex="0" role="button" aria-label="聚焦模型网关，个人信息脱敏、预算和调用账本, 架构组件" aria-pressed="false" data-node-kind="security" data-node-sublabel="个人信息脱敏、预算和调用账本" data-node-context="架构组件">
+          <title>模型网关 · 个人信息脱敏、预算和调用账本 · 架构组件</title>
           <rect x="319" y="62" width="172" height="68" rx="8" class="c-mask"/>
           <rect x="319" y="62" width="172" height="68" rx="8" class="c-security" data-animate="node" style="--step: 10; --flow-node-name: archify-relay-node-5;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(325 68) scale(0.6875)">
             <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
             <path d="m5.8 8 1.5 1.5 3-3"/>
           </g>
-          <text data-node-label="" x="405" y="94" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">模型閘道</text>
-        <text x="405" y="110" class="t-muted" font-size="9" text-anchor="middle">個資遮蔽、額度與呼叫帳本</text>
+          <text data-node-label="" x="405" y="94" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">模型网关</text>
+        <text x="405" y="110" class="t-muted" font-size="9" text-anchor="middle">个人信息脱敏、预算和调用账本</text>
         </g>
 
-        <g id="node-deepseek" data-node-id="deepseek" data-node-label="DeepSeek API" tabindex="0" role="button" aria-label="聚焦DeepSeek API，預設 OpenAI 相容端點, 架構元件" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="預設 OpenAI 相容端點" data-node-context="架構元件">
-          <title>DeepSeek API · 預設 OpenAI 相容端點 · 架構元件</title>
+        <g id="node-deepseek" data-node-id="deepseek" data-node-label="DeepSeek API" tabindex="0" role="button" aria-label="聚焦DeepSeek API，默认 OpenAI 兼容接口, 架构组件" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="默认 OpenAI 兼容接口" data-node-context="架构组件">
+          <title>DeepSeek API · 默认 OpenAI 兼容接口 · 架构组件</title>
           <rect x="36" y="62" width="164" height="68" rx="8" class="c-mask"/>
           <rect x="36" y="62" width="164" height="68" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-7;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(42 68) scale(0.6875)">
             <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
           </g>
           <text data-node-label="" x="118" y="94" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">DeepSeek API</text>
-        <text x="118" y="110" class="t-muted" font-size="9" text-anchor="middle">預設 OpenAI 相容端點</text>
+        <text x="118" y="110" class="t-muted" font-size="9" text-anchor="middle">默认 OpenAI 兼容接口</text>
         </g>
 
-        <g id="node-database" data-node-id="database" data-node-label="PostgreSQL + pgvector" tabindex="0" role="button" aria-label="聚焦PostgreSQL + pgvector，業務資料、訊息索引、檢查點, 架構元件" aria-pressed="false" data-node-kind="database" data-node-sublabel="業務資料、訊息索引、檢查點" data-node-context="架構元件">
-          <title>PostgreSQL + pgvector · 業務資料、訊息索引、檢查點 · 架構元件</title>
+        <g id="node-database" data-node-id="database" data-node-label="PostgreSQL + pgvector" tabindex="0" role="button" aria-label="聚焦PostgreSQL + pgvector，业务数据、消息索引、检查点, 架构组件" aria-pressed="false" data-node-kind="database" data-node-sublabel="业务数据、消息索引、检查点" data-node-context="架构组件">
+          <title>PostgreSQL + pgvector · 业务数据、消息索引、检查点 · 架构组件</title>
           <rect x="906" y="348" width="176" height="68" rx="8" class="c-mask"/>
           <rect x="906" y="348" width="176" height="68" rx="8" class="c-database" data-animate="node" style="--step: 7; --flow-node-name: archify-relay-node-4;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(912 354) scale(0.6875)">
@@ -1146,7 +1146,7 @@ been cleared for every commercial, promotional, or redistributive use.</metadata
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
           <text data-node-label="" x="994" y="380" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">PostgreSQL + pgvector</text>
-        <text x="994" y="396" class="t-muted" font-size="9" text-anchor="middle">業務資料、訊息索引、檢查點</text>
+        <text x="994" y="396" class="t-muted" font-size="9" text-anchor="middle">业务数据、消息索引、检查点</text>
         </g>
 
         <!-- Connection labels -->
@@ -1154,49 +1154,49 @@ been cleared for every commercial, promotional, or redistributive use.</metadata
           <rect x="236.9" y="240" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
           <text x="263.5" y="250" class="t-edge-emphasis" font-size="8" text-anchor="middle">HTTP／SSE</text>
         </g>
-        <g data-edge-from="api" data-edge-to="agent" data-edge-label="啟動／恢復對話" data-edge-key="1" data-edge-id="api-agent">
+        <g data-edge-from="api" data-edge-to="agent" data-edge-label="启动或恢复对话" data-edge-key="1" data-edge-id="api-agent">
           <rect x="457.29999999999995" y="171" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="495.9" y="181" class="t-edge-emphasis" font-size="8" text-anchor="middle">啟動／恢復對話</text>
+          <text x="495.9" y="181" class="t-edge-emphasis" font-size="8" text-anchor="middle">启动或恢复对话</text>
         </g>
-        <g data-edge-from="agent" data-edge-to="tailor" data-edge-label="呼叫改寫工具" data-edge-key="2" data-edge-id="agent-tailor">
+        <g data-edge-from="agent" data-edge-to="tailor" data-edge-label="调用改写工具" data-edge-key="2" data-edge-id="agent-tailor">
           <rect x="617.4000000000001" y="232" width="67.6" height="14" rx="3" class="c-mask"/>
-          <text x="651.2" y="242" class="t-edge-emphasis" font-size="8" text-anchor="middle">呼叫改寫工具</text>
+          <text x="651.2" y="242" class="t-edge-emphasis" font-size="8" text-anchor="middle">调用改写工具</text>
         </g>
-        <g data-edge-from="api" data-edge-to="tailor" data-edge-label="崗位頁啟動" data-edge-key="3" data-edge-id="api-tailor">
+        <g data-edge-from="api" data-edge-to="tailor" data-edge-label="岗位页启动" data-edge-key="3" data-edge-id="api-tailor">
           <rect x="405" y="334.5" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="434" y="344.5" class="t-edge-default" font-size="8" text-anchor="middle">崗位頁啟動</text>
+          <text x="434" y="344.5" class="t-edge-default" font-size="8" text-anchor="middle">岗位页启动</text>
         </g>
-        <g data-edge-from="agent" data-edge-to="retrieval" data-edge-label="按需搜尋" data-edge-key="4" data-edge-id="agent-search">
+        <g data-edge-from="agent" data-edge-to="retrieval" data-edge-label="按需搜索" data-edge-key="4" data-edge-id="agent-search">
           <rect x="821.8" y="69" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="846" y="79" class="t-edge-default" font-size="8" text-anchor="middle">按需搜尋</text>
+          <text x="846" y="79" class="t-edge-default" font-size="8" text-anchor="middle">按需搜索</text>
         </g>
-        <g data-edge-from="retrieval" data-edge-to="ollama" data-edge-label="取得查詢向量" data-edge-key="5" data-edge-id="search-embed">
+        <g data-edge-from="retrieval" data-edge-to="ollama" data-edge-label="获取查询向量" data-edge-key="5" data-edge-id="search-embed">
           <rect x="1103.7" y="76" width="67.6" height="14" rx="3" class="c-mask"/>
-          <text x="1137.5" y="86" class="t-edge-default" font-size="8" text-anchor="middle">取得查詢向量</text>
+          <text x="1137.5" y="86" class="t-edge-default" font-size="8" text-anchor="middle">获取查询向量</text>
         </g>
-        <g data-edge-from="retrieval" data-edge-to="database" data-edge-label="向量／全文查詢" data-edge-key="6" data-edge-id="search-db">
+        <g data-edge-from="retrieval" data-edge-to="database" data-edge-label="向量或全文查询" data-edge-key="6" data-edge-id="search-db">
           <rect x="910.8" y="232" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="949.4" y="242" class="t-edge-default" font-size="8" text-anchor="middle">向量／全文查詢</text>
+          <text x="949.4" y="242" class="t-edge-default" font-size="8" text-anchor="middle">向量或全文查询</text>
         </g>
-        <g data-edge-from="agent" data-edge-to="database" data-edge-label="保存檢查點" data-edge-key="7" data-edge-id="agent-db">
+        <g data-edge-from="agent" data-edge-to="database" data-edge-label="保存检查点" data-edge-key="7" data-edge-id="agent-db">
           <rect x="817" y="219" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="846" y="229" class="t-edge-default" font-size="8" text-anchor="middle">保存檢查點</text>
+          <text x="846" y="229" class="t-edge-default" font-size="8" text-anchor="middle">保存检查点</text>
         </g>
-        <g data-edge-from="tailor" data-edge-to="database" data-edge-label="保存版本與引用" data-edge-key="8" data-edge-id="tailor-db">
+        <g data-edge-from="tailor" data-edge-to="database" data-edge-label="保存版本与引用" data-edge-key="8" data-edge-id="tailor-db">
           <rect x="807.4" y="400.05" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="846" y="410.05" class="t-edge-emphasis" font-size="8" text-anchor="middle">保存版本與引用</text>
+          <text x="846" y="410.05" class="t-edge-emphasis" font-size="8" text-anchor="middle">保存版本与引用</text>
         </g>
-        <g data-edge-from="agent" data-edge-to="gateway" data-edge-label="對話推理" data-edge-key="9" data-edge-id="agent-gateway">
+        <g data-edge-from="agent" data-edge-to="gateway" data-edge-label="对话推理" data-edge-key="9" data-edge-id="agent-gateway">
           <rect x="519.3" y="67.95" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="543.5" y="77.95" class="t-edge-default" font-size="8" text-anchor="middle">對話推理</text>
+          <text x="543.5" y="77.95" class="t-edge-default" font-size="8" text-anchor="middle">对话推理</text>
         </g>
-        <g data-edge-from="tailor" data-edge-to="gateway" data-edge-label="改寫與語意檢查" data-edge-key="10" data-edge-id="tailor-gateway">
+        <g data-edge-from="tailor" data-edge-to="gateway" data-edge-label="改写与语义检查" data-edge-key="10" data-edge-id="tailor-gateway">
           <rect x="549.5" y="300" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="588.1" y="310" class="t-edge-default" font-size="8" text-anchor="middle">改寫與語意檢查</text>
+          <text x="588.1" y="310" class="t-edge-default" font-size="8" text-anchor="middle">改写与语义检查</text>
         </g>
-        <g data-edge-from="gateway" data-edge-to="deepseek" data-edge-label="送出脫敏請求" data-edge-key="11" data-edge-id="gateway-provider">
+        <g data-edge-from="gateway" data-edge-to="deepseek" data-edge-label="发送脱敏请求" data-edge-key="11" data-edge-id="gateway-provider">
           <rect x="225.7" y="76" width="67.6" height="14" rx="3" class="c-mask"/>
-          <text x="259.5" y="86" class="t-edge-security" font-size="8" text-anchor="middle">送出脫敏請求</text>
+          <text x="259.5" y="86" class="t-edge-security" font-size="8" text-anchor="middle">发送脱敏请求</text>
         </g>
 
         <!-- Boundary labels (foreground masks keep routes out of titles) -->
@@ -1204,26 +1204,26 @@ been cleared for every commercial, promotional, or redistributive use.</metadata
 
         <!-- Legend -->
         <g data-legend="">
-          <text x="40" y="448" class="t-primary" font-size="12" font-weight="650">圖例</text>
+          <text x="40" y="448" class="t-primary" font-size="12" font-weight="650">图例</text>
           <g data-legend-semantic-kind="frontend" data-legend-x="40" data-legend-baseline="468" data-legend-width="68">
             <rect x="40" y="459" width="16" height="10" rx="2.5" class="c-frontend" stroke-width="1"/>
             <text x="62" y="468" class="t-muted" font-size="10" font-weight="500">前端</text>
           </g>
           <g data-legend-semantic-kind="backend" data-legend-x="130" data-legend-baseline="468" data-legend-width="68">
             <rect x="130" y="459" width="16" height="10" rx="2.5" class="c-backend" stroke-width="1"/>
-            <text x="152" y="468" class="t-muted" font-size="10" font-weight="500">後端</text>
+            <text x="152" y="468" class="t-muted" font-size="10" font-weight="500">后端</text>
           </g>
           <g data-legend-semantic-kind="database" data-legend-x="220" data-legend-baseline="468" data-legend-width="81">
             <rect x="220" y="459" width="16" height="10" rx="2.5" class="c-database" stroke-width="1"/>
-            <text x="242" y="468" class="t-muted" font-size="10" font-weight="500">資料庫</text>
+            <text x="242" y="468" class="t-muted" font-size="10" font-weight="500">数据库</text>
           </g>
-          <g data-legend-semantic-kind="cloud" data-legend-x="323" data-legend-baseline="468" data-legend-width="93">
+          <g data-legend-semantic-kind="cloud" data-legend-x="323" data-legend-baseline="468" data-legend-width="81">
             <rect x="323" y="459" width="16" height="10" rx="2.5" class="c-cloud" stroke-width="1"/>
-            <text x="345" y="468" class="t-muted" font-size="10" font-weight="500">雲端服務</text>
+            <text x="345" y="468" class="t-muted" font-size="10" font-weight="500">云服务</text>
           </g>
-          <g data-legend-semantic-kind="security" data-legend-x="438" data-legend-baseline="468" data-legend-width="68">
-            <rect x="438" y="459" width="16" height="10" rx="2.5" class="c-security" stroke-width="1"/>
-            <text x="460" y="468" class="t-muted" font-size="10" font-weight="500">安全</text>
+          <g data-legend-semantic-kind="security" data-legend-x="426" data-legend-baseline="468" data-legend-width="68">
+            <rect x="426" y="459" width="16" height="10" rx="2.5" class="c-security" stroke-width="1"/>
+            <text x="448" y="468" class="t-muted" font-size="10" font-weight="500">安全</text>
           </g>
         </g>
       </svg>

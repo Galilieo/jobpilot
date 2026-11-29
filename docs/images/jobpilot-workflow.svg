@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg viewBox="0 0 810 404" data-layout-contract="readable-v2" role="img" lang="zh-TW" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-node-ui="" style="--flow-cycle: 5.308s; width: 810px; height: 404px; min-width: 0px;" width="810" height="404" xmlns="http://www.w3.org/2000/svg"><style>
+<svg viewBox="0 0 810 404" data-layout-contract="readable-v2" role="img" lang="zh-CN" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-node-ui="" style="--flow-cycle: 5.308s; width: 810px; height: 404px; min-width: 0px;" width="810" height="404" xmlns="http://www.w3.org/2000/svg"><style>
 /*
 JetBrains Mono variable WOFF2 subsets from Google Fonts service revision v24.
 These fixed bytes are shared by the viewer and its SVG/raster exports.
@@ -852,7 +852,7 @@ owners. This notice records provenance and known terms; it does not grant rights
 that Archify does not hold, and it does not state that every packaged mark has
 been cleared for every commercial, promotional, or redistributive use.</metadata>
         <title id="archify-diagram-title">JobPilot｜从简历到投递</title>
-        <desc id="archify-diagram-description">由 Archify 生成的工作流程图。</desc>
+        <desc id="archify-diagram-description">由 Archify 生成的工作流图。</desc>
         <!-- Definitions -->
         <defs>
           <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
@@ -942,8 +942,8 @@ been cleared for every commercial, promotional, or redistributive use.</metadata
           <text x="338" y="140.6" class="t-muted" font-size="7" text-anchor="middle">解析要求并存入岗位库</text>
         </g>
 
-        <g id="node-resume" data-node-id="resume" data-node-label="编辑与导出" tabindex="0" role="button" aria-label="聚焦编辑与导出，可查依据及检查状态, 用户操作" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="可查依据及检查状态" data-node-context="用户操作">
-          <title>编辑与导出 · 可查依据及检查状态 · 用户操作</title>
+        <g id="node-resume" data-node-id="resume" data-node-label="编辑与导出" tabindex="0" role="button" aria-label="聚焦编辑与导出，可查看依据与检查状态, 用户操作" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="可查看依据与检查状态" data-node-context="用户操作">
+          <title>编辑与导出 · 可查看依据与检查状态 · 用户操作</title>
           <rect x="532" y="93" width="92" height="52" rx="8" class="c-mask"/>
           <rect x="532" y="93" width="92" height="52" rx="8" class="c-frontend" data-animate="node" style="--step: 4; --flow-node-name: archify-relay-node-4;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(538 99) scale(0.6875)">
@@ -952,8 +952,8 @@ been cleared for every commercial, promotional, or redistributive use.</metadata
             <circle cx="4.1" cy="4.8" r=".7" class="sigil-fill"/>
             <circle cx="6.3" cy="4.8" r=".7" class="sigil-fill"/>
           </g>
-          <text data-node-label="" x="578" y="125" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">编辑与导出</text>
-          <text x="578" y="137" class="t-muted" font-size="7.7" text-anchor="middle">可查依据及检查状态</text>
+          <text data-node-label="" x="578" y="127.2" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">编辑与导出</text>
+          <text x="578" y="140.9" class="t-muted" font-size="7" text-anchor="middle">可查看依据与检查状态</text>
         </g>
 
         <g id="node-application" data-node-id="application" data-node-label="确认并记录投递" tabindex="0" role="button" aria-label="聚焦确认并记录投递，冻结岗位与简历版本, 用户操作" aria-pressed="false" data-node-kind="security" data-node-sublabel="冻结岗位与简历版本" data-node-context="用户操作">
@@ -967,15 +967,15 @@ been cleared for every commercial, promotional, or redistributive use.</metadata
           <text x="736" y="140.3" class="t-muted" font-size="7.7" text-anchor="middle">冻结岗位与简历版本</text>
         </g>
 
-        <g id="node-intake" data-node-id="intake" data-node-label="导入并拆分简历" tabindex="0" role="button" aria-label="聚焦导入并拆分简历，抽取事实与原文片段, JobPilot 处理" aria-pressed="false" data-node-kind="backend" data-node-sublabel="抽取事实与原文片段" data-node-context="JobPilot 处理">
-          <title>导入并拆分简历 · 抽取事实与原文片段 · JobPilot 处理</title>
+        <g id="node-intake" data-node-id="intake" data-node-label="导入并拆分简历" tabindex="0" role="button" aria-label="聚焦导入并拆分简历，提取事实与原文片段, JobPilot 处理" aria-pressed="false" data-node-kind="backend" data-node-sublabel="提取事实与原文片段" data-node-context="JobPilot 处理">
+          <title>导入并拆分简历 · 提取事实与原文片段 · JobPilot 处理</title>
           <rect x="48" y="217" width="92" height="52" rx="8" class="c-mask"/>
           <rect x="48" y="217" width="92" height="52" rx="8" class="c-backend" data-animate="node" style="--step: 0; --flow-node-name: archify-relay-node-0;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(54 223) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
           <text data-node-label="" x="94" y="250" class="t-primary" font-size="10" font-weight="600" text-anchor="middle">导入并拆分简历</text>
-          <text x="94" y="264.3" class="t-muted" font-size="7.7" text-anchor="middle">抽取事实与原文片段</text>
+          <text x="94" y="264.3" class="t-muted" font-size="7.7" text-anchor="middle">提取事实与原文片段</text>
         </g>
 
         <g id="node-tailor" data-node-id="tailor" data-node-label="匹配、改写与检查" tabindex="0" role="button" aria-label="聚焦匹配、改写与检查，逐条引用已确认的事实, JobPilot 处理" aria-pressed="false" data-node-kind="backend" data-node-sublabel="逐条引用已确认的事实" data-node-context="JobPilot 处理">
@@ -1011,17 +1011,17 @@ been cleared for every commercial, promotional, or redistributive use.</metadata
         <!-- Legend -->
         <g data-legend="">
           <text x="20" y="304" class="t-primary" font-size="12" font-weight="650">图例</text>
-          <g data-legend-semantic-kind="frontend" data-legend-x="20" data-legend-baseline="324" data-legend-width="90">
+          <g data-legend-semantic-kind="frontend" data-legend-x="20" data-legend-baseline="324" data-legend-width="81">
             <rect x="20" y="316" width="14" height="9" rx="2" class="c-frontend" stroke-width="1"/>
             <text x="42" y="324" class="t-muted" font-size="7.5" font-weight="500">用户界面</text>
           </g>
-          <g data-legend-semantic-kind="backend" data-legend-x="117" data-legend-baseline="324" data-legend-width="90">
-            <rect x="117" y="316" width="14" height="9" rx="2" class="c-backend" stroke-width="1"/>
-            <text x="139" y="324" class="t-muted" font-size="7.5" font-weight="500">Agent 逻辑</text>
+          <g data-legend-semantic-kind="backend" data-legend-x="108" data-legend-baseline="324" data-legend-width="90">
+            <rect x="108" y="316" width="14" height="9" rx="2" class="c-backend" stroke-width="1"/>
+            <text x="130" y="324" class="t-muted" font-size="7.5" font-weight="500">Agent 逻辑</text>
           </g>
-          <g data-legend-semantic-kind="security" data-legend-x="214" data-legend-baseline="324" data-legend-width="62">
-            <rect x="214" y="316" width="14" height="9" rx="2" class="c-security" stroke-width="1"/>
-            <text x="236" y="324" class="t-muted" font-size="7.5" font-weight="500">需用户确认</text>
+          <g data-legend-semantic-kind="security" data-legend-x="205" data-legend-baseline="324" data-legend-width="62">
+            <rect x="205" y="316" width="14" height="9" rx="2" class="c-security" stroke-width="1"/>
+            <text x="227" y="324" class="t-muted" font-size="7.5" font-weight="500">策略</text>
           </g>
         </g>
       </svg>
