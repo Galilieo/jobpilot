@@ -918,12 +918,7 @@ async def set_responsibility(
     items = items_of(draft)
     count = 0
     for item in items:
-        if (
-            item.status is ItemStatus.PENDING
-            and item.experience == experience
-            and item.section in RESPONSIBILITY_SECTIONS
-            and ReviewReason.RESPONSIBILITY_UNSTATED in item.review_reasons
-        ):
+        if item.experience == experience and needs_responsibility_answer(item):
             item.responsibility = responsibility
             item.review_reasons = [
                 reason
@@ -933,6 +928,15 @@ async def set_responsibility(
             count += 1
     save_items(draft, items)
     return count
+
+
+def needs_responsibility_answer(item: DraftItem) -> bool:
+    """判断条目是否还可以通过整段经历的职责回答来补齐。"""
+    return (
+        item.status is ItemStatus.PENDING
+        and item.section in RESPONSIBILITY_SECTIONS
+        and ReviewReason.RESPONSIBILITY_UNSTATED in item.review_reasons
+    )
 
 
 # ---------- 修改求职条件与教育草稿 ----------

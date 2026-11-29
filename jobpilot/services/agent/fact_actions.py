@@ -40,7 +40,7 @@ from jobpilot.db.models import (
     ResumeDocument,
 )
 from jobpilot.db.runs import ACTIVE_RUN_STATUSES
-from jobpilot.services import drafts, resume_import
+from jobpilot.services import drafts, grounding_rules, resume_import
 from jobpilot.services.agent.arguments import ShortText
 from jobpilot.services.agent.context import summarize_tool_call
 from jobpilot.services.agent.generation import (
@@ -214,7 +214,7 @@ class EditFactDraftArgs(ToolArgs):
     )
     quote: ShortText | SkipJsonSchema[None] = Field(
         default=None,
-        description="新增事实或改写事实正文时，逐字引用本轮用户正文里说出这件事的原话",
+        description="新增、改写事实或直接回答职责时，逐字引用本轮用户正文里的原话",
     )
     experience: str | SkipJsonSchema[None] = Field(
         default=None,
@@ -226,7 +226,7 @@ class EditFactDraftArgs(ToolArgs):
     responsibility: Responsibility | SkipJsonSchema[None] = Field(
         default=None,
         description=(
-            "事实的职责程度。set_responsibility 不认这个值，以用户在提问卡上的回答为准"
+            "事实的职责程度。set_responsibility 以用户的提问卡回答或正文原话为准"
         ),
     )
     text: str | SkipJsonSchema[None] = Field(
@@ -339,7 +339,7 @@ async def _apply_edit(
     draft = await drafts.require_revision(session, user_id, args.expected_revision)
     snapshot = snapshot_of(draft)
     message = await _quote_message(session, context, args, run.run_id)
-    result = await _operate(session, agent, args, message)
+    result = await _operate(session, context, args, message)
     revision = await drafts.read_revision(session, user_id)
     action = await propose_action(
         session, run, call["name"], call["key"], args.model_dump(mode="json")
@@ -395,12 +395,12 @@ async def _quote_message(
 
 async def _operate(
     session: AsyncSession,
-    agent: AgentDeps,
+    context: ToolContext,
     args: EditFactDraftArgs,
     message: Message | None,
 ) -> Payload:
     """按操作调用草稿服务里对应的函数，校验都在那些函数和输入模型里。"""
-    db, user_id, revision = session, agent.user_id, args.expected_revision
+    db, user_id, revision = session, context.agent.user_id, args.expected_revision
     match args.operation:
         case "add":
             assert message is not None
@@ -453,20 +453,7 @@ async def _operate(
             )
             return {"operation": "delete", "lineage_id": str(lineage_id)}
         case "set_responsibility":
-            experience, level = await _answered_responsibility(session, agent, args)
-            changed = await drafts.set_responsibility(
-                db,
-                user_id,
-                experience=experience,
-                responsibility=level,
-                expected_revision=revision,
-            )
-            return {
-                "operation": "set_responsibility",
-                "experience": experience,
-                "responsibility": level,
-                "changed": changed,
-            }
+            return await _set_responsibility(session, context, args)
         case "edit_criterion" | "delete_criterion":
             field = _required(args.field, "求职条件需要字段名（field）")
             item = await drafts.edit_criterion(
@@ -579,64 +566,121 @@ def _education_result(operation: str, item: DraftEducation) -> Payload:
     }
 
 
-# 回答里被否定的职责词不算：「不负责，只是参与」只算参与。
-_NEGATED = re.compile(
-    r"(?:不|没|非|别|不算|不是|没有|并非)[^，。,；;\s]{0,3}?"
-    r"(?:主导|负责|参与)"
+# 否定只作用到它后面的角色词，「不负责，只是参与」只算参与。
+_NEGATED_ROLE_PREFIX = re.compile(
+    r"(?:不|没|非|别|不算|不是|没有|并非)[^，。,；;\s]{0,3}$"
 )
-_RESPONSIBILITY_WORDS = (
-    (Responsibility.LEAD, "主导"),
-    (Responsibility.OWN, "负责"),
-    (Responsibility.PARTICIPATE, "参与"),
-)
+
+
+def _responsibility_levels(answer: str) -> set[Responsibility]:
+    """只取没有被否定的角色词，同一位置匹配最长的词。"""
+    rules = grounding_rules.default_rules()
+    levels = set()
+    previous_end = 0
+    for match in rules.role_pattern.finditer(answer):
+        if not _NEGATED_ROLE_PREFIX.search(answer[previous_end : match.start()]):
+            levels.add(rules.role_levels[match.group()])
+        previous_end = match.end()
+    return levels
 
 
 def _responsibility_in(answer: str) -> Responsibility | None:
-    """回答里明确的职责程度；出现不止一个或一个都没有时算没答，让 Agent 再问。"""
-    found = {
+    """只有恰好一种职责程度时，才把回答视为明确。"""
+    levels = _responsibility_levels(answer)
+    return levels.pop() if len(levels) == 1 else None
+
+
+async def _card_responsibility(
+    session: AsyncSession, agent: AgentDeps, experience: str
+) -> tuple[bool, Responsibility | None]:
+    """返回本轮是否已经提问、匹配经历名的卡片答案是否明确。"""
+    results = (
+        await session.scalars(
+            select(AgentAction.result_json).where(
+                AgentAction.user_id == agent.user_id,
+                AgentAction.run_id == agent.run_id,
+                AgentAction.tool == "ask_user",
+            )
+        )
+    ).all()
+    levels = {
         level
-        for level, word in _RESPONSIBILITY_WORDS
-        if word in _NEGATED.sub("", answer)
+        for result in results
+        for answer in ((result or {}).get("answers") or {}).values()
+        if experience in str(answer.get("question", ""))
+        for level in _responsibility_levels(str(answer.get("answer", "")))
     }
-    return next(iter(found)) if len(found) == 1 else None
+    return bool(results), levels.pop() if len(levels) == 1 else None
 
 
 async def _answered_responsibility(
-    session: AsyncSession, agent: AgentDeps, args: EditFactDraftArgs
-) -> tuple[str, Responsibility]:
-    """职责归属只认本轮 ask_user 卡上用户的回答，不认模型自己填的值。
+    session: AsyncSession,
+    context: ToolContext,
+    args: EditFactDraftArgs,
+    experience: str,
+) -> Responsibility:
+    """优先采用本轮提问卡的明确回答，其次采用逐字引用的本轮用户正文。"""
+    agent = context.agent
+    asked, level = await _card_responsibility(session, agent, experience)
+    if level is not None:
+        return level
+    if args.quote is not None and not context.message_used_as_jd:
+        message = await agent_input(agent.user_id, session, agent.run_id)
+        if requested_this_turn(message, args.quote):
+            if level := _responsibility_in(args.quote):
+                return level
+    if asked:
+        raise ToolError(
+            "用户还没有明确回答这段经历的职责程度，这一轮不能再问。"
+            "请用户直接在消息里说主导、负责还是参与，下一轮用 quote 逐字引用",
+            422,
+        )
+    if args.quote is not None:
+        raise ToolError(
+            "quote 必须逐字引用本轮用户正文，且只表达一种明确的职责程度", 422
+        )
+    raise ToolError(
+        f"先用 ask_user 问用户：「{experience}」里没写明职责的工作，"
+        "是他主导、负责还是参与；问题里要带上这段经历的全名",
+        422,
+    )
 
-    问题和经历全名对上才算问过这一段；回答里要恰好有一种职责程度。
-    """
+
+async def _set_responsibility(
+    session: AsyncSession, context: ToolContext, args: EditFactDraftArgs
+) -> Payload:
+    """把用户答复写入该经历尚待回答职责的条目。"""
     experience = (args.experience or "").strip()
     if not experience:
         raise ToolError("set_responsibility 需要经历的全名（experience）", 422)
-    results = await session.scalars(
-        select(AgentAction.result_json).where(
-            AgentAction.user_id == agent.user_id,
-            AgentAction.run_id == agent.run_id,
-            AgentAction.tool == "ask_user",
-            AgentAction.status == ActionStatus.EXECUTED,
-        )
+    user_id = context.agent.user_id
+    level = await _answered_responsibility(session, context, args, experience)
+    changed = await drafts.set_responsibility(
+        session,
+        user_id,
+        experience=experience,
+        responsibility=level,
+        expected_revision=args.expected_revision,
     )
-    asked, levels = False, set()
-    for result in results:
-        for answer in ((result or {}).get("answers") or {}).values():
-            if experience in str(answer.get("question", "")):
-                asked = True
-                if level := _responsibility_in(str(answer.get("answer", ""))):
-                    levels.add(level)
-    if not asked:
-        raise ToolError(
-            f"先用 ask_user 问用户：「{experience}」里没写明职责的工作，"
-            "是他主导、负责还是参与；问题里要带上这段经历的全名",
-            422,
+    if changed == 0:
+        draft = await drafts.lock_draft(session, user_id)
+        pending = sorted(
+            {
+                item.experience
+                for item in drafts.items_of(draft)
+                if drafts.needs_responsibility_answer(item)
+            }
         )
-    if len(levels) != 1:
+        names = "、".join(pending) or "无"
         raise ToolError(
-            "用户还没有明确回答这段经历的职责程度（主导、负责或参与），请再问一次", 422
+            f"「{experience}」没有待回答职责的条目。有待回答的经历：{names}", 422
         )
-    return experience, levels.pop()
+    return {
+        "operation": "set_responsibility",
+        "experience": experience,
+        "responsibility": level,
+        "changed": changed,
+    }
 
 
 async def undo_fact_draft(

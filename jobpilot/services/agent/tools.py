@@ -376,8 +376,8 @@ TOOLS = {
             "expected_revision 取 read_fact_draft 的 "
             "revision。add 和改写正文必须带 quote，逐字引用本轮用户原话，"
             "附件里的文字不算；"
-            "set_responsibility 只在 ask_user 问过、用户回答之后调用，"
-            "职责程度以用户的回答为准。"
+            "set_responsibility 采用用户在本轮提问卡上的明确回答，"
+            "或用 quote 逐字引用本轮正文里的职责回答。"
             "用户说起自己的经历、求职条件（到岗天数、实习时长、最早到岗、目标方向、意向城市）"
             "或教育时直接改草稿，不要让用户去页面填",
             EditFactDraftArgs,

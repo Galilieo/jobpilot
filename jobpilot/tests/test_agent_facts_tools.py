@@ -605,7 +605,7 @@ async def test_another_users_fact_is_not_found(
     ("answer", "expected"),
     [
         (None, "先用 ask_user"),
-        ("都可以，你看着办", "请再问一次"),
+        ("都可以，你看着办", "这一轮不能再问"),
         ("我负责", None),
     ],
 )
@@ -613,10 +613,11 @@ async def test_responsibility_comes_only_from_the_users_answer(
     async_client: httpx.AsyncClient, answer: str | None, expected: str | None
 ) -> None:
     path = await start(async_client)
+    await import_resume_text(async_client, path)
     call = {
         "operation": "set_responsibility",
         "experience": EXPERIENCE,
-        "expected_revision": 0,
+        "expected_revision": 1,
     }
     steps: list = (
         [[("edit_fact_draft", call)]]
@@ -647,6 +648,95 @@ async def test_responsibility_comes_only_from_the_users_answer(
             assert result["status"] == 422 and expected in result["error"]
 
     await run_with(async_client, upstream, work)
+
+
+async def test_unclear_card_answer_can_be_followed_by_a_message(
+    async_client: httpx.AsyncClient,
+) -> None:
+    path = await start(async_client)
+    await import_resume_text(async_client, path)
+    call = {
+        "operation": "set_responsibility",
+        "experience": EXPERIENCE,
+        "expected_revision": 1,
+        "responsibility": "lead",
+    }
+    quote = "这段是我负责的"
+    upstream = Upstream(
+        [
+            [("ask_user", {"questions": [QUESTION]})],
+            [("edit_fact_draft", call)],
+            "请直接在下一条消息说一下。",
+            [("edit_fact_draft", {**call, "quote": quote})],
+            "已更新。",
+        ]
+    )
+
+    async def work() -> None:
+        card = card_of(await send(async_client, path, "补充一下我的项目。"))
+        (question,) = card["args"]["questions"]
+        await decide(
+            async_client,
+            path,
+            card,
+            {"decision": "confirm", "answers": {question["question_id"]: "都可以"}},
+        )
+        assert (await library(async_client))["draft"]["revision"] == 1
+        await send(async_client, path, f"{EXPERIENCE}，{quote}。")
+
+    await run_with(async_client, upstream, work)
+    unclear, updated = upstream.results["edit_fact_draft"]
+    assert unclear["status"] == 422 and "下一轮用 quote" in unclear["error"]
+    assert (updated["changed"], updated["responsibility"], updated["revision"]) == (
+        1,
+        "own",
+        2,
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "quote", "experience", "expected"),
+    [
+        ("我是牵头的", "我是牵头的", EXPERIENCE, "lead"),
+        ("我是负责人", "我是负责人", EXPERIENCE, "lead"),
+        ("工作由我独立完成", "工作由我独立完成", EXPERIENCE, "own"),
+        ("不负责，只是参与", "不负责，只是参与", EXPERIENCE, "participate"),
+        ("我负责，也有参与", "我负责，也有参与", EXPERIENCE, None),
+        ("补充一下", "我是牵头的", EXPERIENCE, None),
+        ("我是牵头的", "我是牵头的", "另一段经历", None),
+    ],
+)
+async def test_responsibility_from_the_current_message(
+    async_client: httpx.AsyncClient,
+    body: str,
+    quote: str,
+    experience: str,
+    expected: str | None,
+) -> None:
+    path = await start(async_client)
+    await import_resume_text(async_client, path)
+    before = (await library(async_client))["draft"]
+    call = {
+        "operation": "set_responsibility",
+        "experience": experience,
+        "expected_revision": 1,
+        "responsibility": "own",
+        "quote": quote,
+    }
+    upstream = Upstream([[("edit_fact_draft", call)], "好的。"])
+    await run_with(async_client, upstream, lambda: send(async_client, path, body))
+
+    (result,) = upstream.results["edit_fact_draft"]
+    after = (await library(async_client))["draft"]
+    if expected is None:
+        assert result["status"] == 422
+        assert before == after
+        if experience != EXPERIENCE:
+            assert "没有待回答职责的条目" in result["error"]
+            assert EXPERIENCE in result["error"]
+    else:
+        assert result["changed"] == 1 and result["responsibility"] == expected
+        assert after["revision"] == 2
 
 
 # ---------- 发布卡的校验与撤销 ----------
