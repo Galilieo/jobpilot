@@ -190,10 +190,15 @@ async def test_resume_commit_before_checkpoint_replays_once_and_undo_appends_ver
     )
     path = await conversation(async_client)
     original = graph._apply
+    committed = asyncio.Event()
 
-    async def interrupt_after_commit(agent, state):
+    async def stop_after_commit(agent, state):
         await original(agent, state)
-        raise asyncio.CancelledError
+        committed.set()
+        # 停在提交之后、检查点前进之前，模拟进程在这里退出。
+        # 不能在节点里抛 CancelledError：LangGraph 会把它转成普通异常，
+        # 这一轮被标成失败，恢复流程就不会再跑。
+        await asyncio.Future()
 
     async with fake_upstream(lambda req: _edit_response(resume, req)) as fake:
         app.dependency_overrides[get_model_client] = lambda: fake
@@ -216,16 +221,27 @@ async def test_resume_commit_before_checkpoint_replays_once_and_undo_appends_ver
             session.add(
                 ResumeDocument(user_id=resume.user_id, raw_text="新底稿里的独有文字")
             )
-        monkeypatch.setattr(graph, "_apply", interrupt_after_commit)
+        monkeypatch.setattr(graph, "_apply", stop_after_commit)
         action_url = f"{path}/actions/{card['action_id']}"
-        assert (
-            await async_client.post(action_url, json={"decision": "confirm"})
-        ).status_code == 200
+        confirming = asyncio.create_task(
+            async_client.post(action_url, json={"decision": "confirm"})
+        )
+        async with asyncio.timeout(5):
+            try:
+                await committed.wait()
+            finally:
+                app.state.run_launcher.cancel_runs([UUID(card["run_id"])])
+                assert (await confirming).status_code == 200
         applied = (await async_client.get(resume.path)).json()
         assert applied["version"] == 2
         monkeypatch.setattr(graph, "_apply", original)
         await _restart_runtime(session_factory, monkeypatch)
+        await app.state.agent_runtime.recover_decided_runs(
+            session_factory, fake, app.state.run_launcher.launch
+        )
+        await app.state.run_launcher.wait_all()
         repeated = await async_client.post(action_url, json={"decision": "confirm"})
+        assert done_of(repeated)["status"] == "succeeded"
         assert (
             done_of(repeated)["action"]["result"]["version_id"] == applied["version_id"]
         )
