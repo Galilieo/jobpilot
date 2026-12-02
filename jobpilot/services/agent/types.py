@@ -19,6 +19,8 @@ Payload = dict[str, Any]
 SendEvent = Callable[[str, Payload], None]
 # 停掉一组业务运行在进程内的任务（删除岗位后用）。
 CancelRuns = Callable[[Iterable[UUID]], None]
+# 一张提问卡最多的问题数：模型的提问参数、合并后的卡和用户的回答都按这个数限制。
+MAX_QUESTIONS_PER_CARD = 10
 
 
 class ToolCategory(StrEnum):
@@ -53,7 +55,9 @@ class DecisionIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     decision: Decision
-    answers: dict[str, AnswerText] | None = Field(default=None, max_length=10)
+    answers: dict[str, AnswerText] | None = Field(
+        default=None, max_length=MAX_QUESTIONS_PER_CARD
+    )
     job_choice: JobChoice | None = None
     # 发布事实库的卡片：勾选生效的条目。事实和教育用 ID，求职条件用字段名。
     item_ids: list[str] | None = Field(default=None, max_length=200)

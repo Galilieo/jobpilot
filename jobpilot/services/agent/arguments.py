@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import Field, StringConstraints
 
 from jobpilot.db.models import SectionKind
-from jobpilot.services.agent.types import ToolArgs
+from jobpilot.services.agent.types import MAX_QUESTIONS_PER_CARD, ToolArgs
 
 ShortText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
@@ -53,4 +53,4 @@ class TailorArgs(JobArgs):
 
 
 class AskArgs(ToolArgs):
-    questions: list[ShortText] = Field(min_length=1, max_length=10)
+    questions: list[ShortText] = Field(min_length=1, max_length=MAX_QUESTIONS_PER_CARD)

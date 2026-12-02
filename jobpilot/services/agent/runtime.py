@@ -3,7 +3,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
-from dataclasses import replace
+from dataclasses import dataclass
 from enum import StrEnum
 from time import monotonic
 from typing import Any
@@ -34,7 +34,7 @@ from jobpilot.db.models import (
     RunStatus,
     StopReason,
 )
-from jobpilot.db.runs import finish_run
+from jobpilot.db.runs import ACTIVE_RUN_STATUSES, finish_run
 from jobpilot.diagnostics import describe_error, error_locations
 from jobpilot.services.agent.citations import (
     extract_validated_citations,
@@ -70,6 +70,8 @@ LaunchTask = Callable[[UUID, Coroutine[Any, Any, None]], None]
 
 
 class ConfirmationStatus(StrEnum):
+    """等确认的运行对外的三种状态：等用户决定、决定已保存但没有进程在执行、本进程正在执行决定。"""
+
     WAITING_DECISION = "waiting_decision"
     DECISION_SAVED = "decision_saved"
     RECOVERING = "recovering"
@@ -127,6 +129,7 @@ class EventStream:
 
 
 def card_payload(action: AgentAction) -> Payload:
+    """确认卡和提问卡推给界面、存进消息步骤时用的同一份格式。"""
     asks_question = action.tool == "ask_user"
     args = (
         load_question_card(action.args_json).model_dump(mode="json")
@@ -158,6 +161,7 @@ def action_result(action: AgentAction) -> Payload:
 
 
 def done_event(run: AiRun, action: AgentAction | None = None) -> Payload:
+    """一段执行结束时的 done 事件；带上刚执行的卡，界面据此更新那张卡。"""
     result = {
         "run_id": str(run.run_id),
         "status": run.status,
@@ -243,6 +247,10 @@ class AgentRuntime:
         launch: LaunchTask | None = None,
         cancel_runs: CancelRuns | None = None,
     ) -> None:
+        """执行一段并保证收尾：出了异常也要把运行标成结束，并关闭事件流。
+
+        这一轮结束后顺带安排自动压缩，最后把新消息写入跨对话索引。
+        """
         try:
             finished = await _drive(
                 sessions, database_url, client, run, stream, action_id, cancel_runs
@@ -258,33 +266,8 @@ class AgentRuntime:
                         automatic=True,
                     )
                 )
-        except (CurrentInputOverflow, DailyModelQuotaError) as error:
-            await _finish(
-                sessions, run, stream, RunStatus.FAILED, str(error), action_id
-            )
-        except TimeoutError:
-            await _finish(
-                sessions,
-                run,
-                stream,
-                RunStatus.BUDGET_EXHAUSTED,
-                _TIMEOUT_REPLY,
-                action_id,
-                StopReason.BUDGET_EXHAUSTED,
-            )
         except Exception as error:
-            logger.warning(
-                "对话运行 %s 退出（%s），调用栈：%s",
-                run.run_id,
-                describe_error(error),
-                error_locations(error),
-            )
-            reply = (
-                _CONNECTION_REPLY
-                if isinstance(error, APIConnectionError)
-                else _ERROR_REPLY
-            )
-            await _finish(sessions, run, stream, RunStatus.FAILED, reply, action_id)
+            await _finish_after_error(sessions, run, stream, error, action_id)
         finally:
             if self.streams.get(run.run_id) is stream:
                 self.streams.pop(run.run_id)
@@ -293,6 +276,7 @@ class AgentRuntime:
 
 
 async def _auto_compact(schedule: CompactSchedule) -> None:
+    """自动压缩只是顺带安排，失败不影响这一轮；已有压缩在进行时直接跳过。"""
     try:
         await schedule_compaction(schedule)
     except CompactConflict:
@@ -301,18 +285,94 @@ async def _auto_compact(schedule: CompactSchedule) -> None:
         logger.warning("自动压缩安排失败（%s）", describe_error(error))
 
 
+# recursion_limit 数的是图的节点步数，不是工具次数。一次工具调用最多经过
+# select_tool → propose_action → await_confirmation → apply_action，
+# 之后还要再调一次模型，按每次 6 步估算留出余量；
+# 另加建上下文、首次调用模型和收尾的固定步数。
+_STEPS_PER_TOOL_CALL = 6
+_FIXED_STEPS = 12
+
+
 def _graph_config(run: AiRun) -> RunnableConfig:
-    limits = settings.agent_limits
     return {
         "configurable": {"thread_id": run.thread_id},
-        "recursion_limit": limits.tool_calls * 6 + 12,
+        "recursion_limit": settings.agent_limits.tool_calls * _STEPS_PER_TOOL_CALL
+        + _FIXED_STEPS,
     }
 
 
 def _interrupted_action(snapshot: StateSnapshot) -> UUID | None:
+    """图停在等待确认节点时，返回它在等的那张卡。"""
     if not snapshot.interrupts:
         return None
     return UUID(snapshot.interrupts[0].value["action_id"])
+
+
+@dataclass(frozen=True)
+class _GraphStart:
+    """图这一段从哪里开始跑，以及这一段还能用多少秒。
+
+    input_state 为 None 表示沿检查点继续；Command(resume=True) 表示从等待确认处接着跑。
+    """
+
+    input_state: dict[str, str] | Command | None
+    has_work: bool
+    seconds: float
+
+
+def _new_turn(run: AiRun) -> _GraphStart:
+    return _GraphStart({"run_id": str(run.run_id)}, True, settings.agent_limits.seconds)
+
+
+def _resumed_turn(snapshot: StateSnapshot) -> _GraphStart:
+    """用户对卡做了决定后，从检查点接着跑。
+
+    时长预算用检查点里剩下的秒数，用户考虑的时间不算在内。检查点没停在卡上、
+    但还有下一个节点，说明上次进程在执行中退出，沿检查点继续；两者都没有，
+    说明图在上次进程里已经跑完、只是没来得及收尾，这时不再执行图，直接收尾。
+    """
+    card = _interrupted_action(snapshot)
+    return _GraphStart(
+        Command(resume=True) if card else None,
+        card is not None or bool(snapshot.next),
+        snapshot.values["seconds_left"],
+    )
+
+
+def _other_pending_card(
+    snapshot: StateSnapshot, run: AiRun, action_id: UUID
+) -> UUID | None:
+    """恢复前核对检查点，图已经停在另一张卡上时返回那张卡。
+
+    这说明 action_id 那张卡的决定已经执行过，图往前走到了下一张卡，
+    这次恢复不用再跑图，只要重新等那张新卡。
+    """
+    if snapshot.values.get("run_id") != str(run.run_id):
+        raise ValueError("检查点不属于当前对话运行")
+    card = _interrupted_action(snapshot)
+    return card if card is not None and card != action_id else None
+
+
+def _agent_deps(
+    sessions: async_sessionmaker[AsyncSession],
+    client: AsyncOpenAI,
+    run: AiRun,
+    stream: EventStream,
+    cancel_runs: CancelRuns | None,
+    seconds: float,
+) -> AgentDeps:
+    """图节点要用的依赖；计时从创建这一刻开始。"""
+    return AgentDeps(
+        sessions,
+        client,
+        run.user_id,
+        run.conversation_id,
+        run.run_id,
+        stream.emit,
+        monotonic(),
+        seconds,
+        cancel_runs or _keep_running,
+    )
 
 
 async def _drive(
@@ -324,62 +384,113 @@ async def _drive(
     action_id: UUID | None,
     cancel_runs: CancelRuns | None,
 ) -> bool:
-    expected_thread = conversation_thread(run.user_id, run.conversation_id)
-    if run.thread_id != expected_thread:
+    """执行新的一轮，或在用户对卡做了决定后（action_id）恢复执行。
+
+    返回 True 表示这一轮已经结束；停下来等用户确认时返回 False。
+    """
+    if run.thread_id != conversation_thread(run.user_id, run.conversation_id):
         raise ValueError("对话运行的检查点线程不匹配")
     config = _graph_config(run)
-    seconds = settings.agent_limits.seconds
+    start = _new_turn(run)
     async with checkpoint_saver(database_url) as saver:
-        agent = AgentDeps(
-            sessions,
-            client,
-            run.user_id,
-            run.conversation_id,
-            run.run_id,
-            stream.emit,
-            monotonic(),
-            seconds,
-            cancel_runs or _keep_running,
-        )
-        graph = build_agent_graph(agent, saver)
-        has_work = True
-        input_state: dict[str, str] | Command | None = {"run_id": str(run.run_id)}
+        deps = _agent_deps(sessions, client, run, stream, cancel_runs, start.seconds)
+        graph = build_agent_graph(deps, saver)
         if action_id is not None:
             snapshot = await graph.aget_state(config)
-            if snapshot.values.get("run_id") != str(run.run_id):
-                raise ValueError("检查点不属于当前对话运行")
-            current_card = _interrupted_action(snapshot)
-            if current_card is not None and current_card != action_id:
-                await _pause(sessions, run, stream, current_card, action_id)
+            other = _other_pending_card(snapshot, run, action_id)
+            if other is not None:
+                await _pause(sessions, run, stream, other, action_id)
                 return False
-            seconds = snapshot.values["seconds_left"]
-            agent = replace(agent, started=monotonic(), seconds=seconds)
-            graph = build_agent_graph(agent, saver)
-            input_state = Command(resume=True) if current_card else None
-            has_work = current_card is not None or bool(snapshot.next)
-        async with asyncio.timeout(seconds):
-            if has_work:
-                await graph.ainvoke(input_state, config, durability="sync")
+            start = _resumed_turn(snapshot)
+            # 剩余秒数变了，节点里的计时要按新的预算重建。
+            deps = _agent_deps(
+                sessions, client, run, stream, cancel_runs, start.seconds
+            )
+            graph = build_agent_graph(deps, saver)
+        async with asyncio.timeout(start.seconds):
+            if start.has_work:
+                await graph.ainvoke(start.input_state, config, durability="sync")
             snapshot = await graph.aget_state(config)
+    return await _close_turn(sessions, run, stream, snapshot, action_id)
+
+
+async def _close_turn(
+    sessions: async_sessionmaker[AsyncSession],
+    run: AiRun,
+    stream: EventStream,
+    snapshot: StateSnapshot,
+    action_id: UUID | None,
+) -> bool:
+    """按图停下时的检查点收尾：停在卡上就等用户，否则把这一轮标成结束。"""
     if interrupted := _interrupted_action(snapshot):
         await _pause(sessions, run, stream, interrupted, action_id)
         return False
-    notice = snapshot.values.get("budget_exhausted", False)
-    stopped = notice or snapshot.values.get("tool_limit_reached", False)
+    values = snapshot.values
+    # 额度用完时回复是程序写的固定提示，不是模型答复。
+    notice = values.get("budget_exhausted", False)
+    stopped = notice or values.get("tool_limit_reached", False)
     await _finish(
         sessions,
         run,
         stream,
         RunStatus.BUDGET_EXHAUSTED if stopped else RunStatus.SUCCEEDED,
-        snapshot.values.get("reply", ""),
+        values.get("reply", ""),
         action_id,
         StopReason.BUDGET_EXHAUSTED if stopped else None,
         from_model=not notice,
-        citation_sources=(
-            snapshot.values.get("citation_sources", ()) if not notice else ()
-        ),
+        citation_sources=values.get("citation_sources", ()) if not notice else (),
     )
     return True
+
+
+async def _finish_after_error(
+    sessions: async_sessionmaker[AsyncSession],
+    run: AiRun,
+    stream: EventStream,
+    error: Exception,
+    action_id: UUID | None,
+) -> None:
+    """按异常种类收尾，保证订阅者收到结束事件，界面不会一直等。
+
+    输入超出窗口和当日额度用完是用户能处理的，原样告诉用户；超时按额度用完处理；
+    其他异常记日志，只给用户通用提示。
+    """
+    if isinstance(error, (CurrentInputOverflow, DailyModelQuotaError)):
+        await _finish(sessions, run, stream, RunStatus.FAILED, str(error), action_id)
+        return
+    if isinstance(error, TimeoutError):
+        await _finish(
+            sessions,
+            run,
+            stream,
+            RunStatus.BUDGET_EXHAUSTED,
+            _TIMEOUT_REPLY,
+            action_id,
+            StopReason.BUDGET_EXHAUSTED,
+        )
+        return
+    logger.warning(
+        "对话运行 %s 退出（%s），调用栈：%s",
+        run.run_id,
+        describe_error(error),
+        error_locations(error),
+    )
+    reply = _CONNECTION_REPLY if isinstance(error, APIConnectionError) else _ERROR_REPLY
+    await _finish(sessions, run, stream, RunStatus.FAILED, reply, action_id)
+
+
+async def _lock_open_run(session: AsyncSession, original: AiRun) -> AiRun | None:
+    """锁住运行行再改状态；运行已经结束时返回 None，不覆盖已经写下的结束状态。"""
+    run = await owned_agent_run(
+        original.user_id,
+        session,
+        original.conversation_id,
+        original.run_id,
+        lock=True,
+    )
+    if run is None or run.status not in ACTIVE_RUN_STATUSES:
+        return None
+    return run
 
 
 async def _pause(
@@ -389,22 +500,16 @@ async def _pause(
     next_action_id: UUID,
     completed_action: UUID | None,
 ) -> None:
+    """把运行标成等待确认，并把新卡推给界面。
+
+    completed_action 是这次恢复刚执行完的卡，随 done 事件带回它的结果。
+    """
     async with sessions.begin() as session:
         conversation = await find_conversation(
             original.user_id, session, original.conversation_id, lock=True
         )
-        run = await owned_agent_run(
-            original.user_id,
-            session,
-            original.conversation_id,
-            original.run_id,
-            lock=True,
-        )
-        if (
-            conversation is None
-            or run is None
-            or run.status not in (RunStatus.RUNNING, RunStatus.WAITING_CONFIRMATION)
-        ):
+        run = await _lock_open_run(session, original)
+        if conversation is None or run is None:
             return
         action = await find_action(
             original.user_id,
@@ -445,6 +550,11 @@ async def _finish(
     from_model: bool = False,
     citation_sources: Sequence[Payload] = (),
 ) -> None:
+    """把运行标成结束，保存最后一条助手消息，再把结束事件推给订阅者。
+
+    from_model 区分模型写的答复和程序给的固定提示，只有模型答复要抽取引用。
+    action_id 是这次恢复刚执行完的卡，随 done 事件带回它的结果。
+    """
     citations = (
         extract_validated_citations(reply, citation_sources)
         if from_model and reply
@@ -453,17 +563,8 @@ async def _finish(
     steps = [{"citations": citations}] if citations else []
     resolved_citations: list[Payload] = []
     async with sessions.begin() as session:
-        run = await owned_agent_run(
-            original.user_id,
-            session,
-            original.conversation_id,
-            original.run_id,
-            lock=True,
-        )
-        if run is None or run.status not in (
-            RunStatus.RUNNING,
-            RunStatus.WAITING_CONFIRMATION,
-        ):
+        run = await _lock_open_run(session, original)
+        if run is None:
             return
         await finish_run(session, run.user_id, run.run_id, status)
         run.stop_reason = stop_reason
@@ -477,6 +578,19 @@ async def _finish(
         action = (
             await find_action(run.user_id, session, action_id) if action_id else None
         )
+    _emit_finish(stream, run, status, reply, action, from_model, resolved_citations)
+
+
+def _emit_finish(
+    stream: EventStream,
+    run: AiRun,
+    status: RunStatus,
+    reply: str,
+    action: AgentAction | None,
+    from_model: bool,
+    citations: list[Payload],
+) -> None:
+    """先按情况补发至多一个事件（失败、卡执行出错、固定提示或引用），最后发 done。"""
     if status == RunStatus.FAILED:
         stream.emit("error", {"message": reply})
     elif action and action.result_json and "error" in action.result_json:
@@ -485,6 +599,6 @@ async def _finish(
         # 固定提示没有经过模型流，要单独发；发前先清掉之前可能流出的草稿文字。
         stream.emit("text_reset", {})
         stream.emit("text", {"text": reply})
-    elif resolved_citations:
-        stream.emit("citations", {"citations": resolved_citations})
+    elif citations:
+        stream.emit("citations", {"citations": citations})
     stream.emit("done", done_event(run, action))
