@@ -35,6 +35,7 @@ from jobpilot.tests.test_agent_api import (
 from jobpilot.tests.test_call_accounting import completion_response, fake_upstream
 from jobpilot.tests.test_isolation import user_a as user_a
 from jobpilot.tests.test_isolation import user_b as user_b
+from jobpilot.tests.test_jobs_api import JD, OUTPUT
 from jobpilot.tests.test_tailored_resumes_api import _seed_tailored_resume
 from jobpilot.tests.test_tailoring_graph import (
     FACT_ROWS,
@@ -545,3 +546,69 @@ async def test_replace_accepts_the_whole_sentence_as_the_quote(
 
     assert card["tool"] == "edit_resume_item"
     assert card["args"]["text"] == "负责仓库出库对账工具的导入模块，兼容两种表头"
+
+
+async def test_recovery_after_job_choice_commit_opens_one_conversation(
+    async_client: httpx.AsyncClient,
+    session_factory: Factory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 提问卡不走 apply_write，恢复重跑执行节点时只能靠卡上已存的结果防止重复执行。
+    await sign_in(async_client, "recover-job-choice@example.invalid")
+    user_id = UUID((await async_client.get("/api/me")).json()["user_id"])
+    first = await seed_inputs(session_factory, user_id)
+    path = await conversation(async_client)
+    assert (
+        await async_client.put(path, json={"current_job_id": str(first.user_job_id)})
+    ).status_code == 200
+    original = graph._apply
+    committed = asyncio.Event()
+
+    async def stop_after_commit(agent, state):
+        await original(agent, state)
+        committed.set()
+        # 停在提交之后、检查点前进之前，模拟进程在这里退出。
+        await asyncio.Future()
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        payload = loads(request.content)
+        if not payload.get("stream"):
+            return completion_response(dumps(OUTPUT))
+        if any(item["role"] == "tool" for item in payload["messages"]):
+            return reply()
+        return batch(("parse_jd", {"source": 1}))
+
+    async with fake_upstream(respond) as fake:
+        app.dependency_overrides[get_model_client] = lambda: fake
+        requested = await async_client.post(
+            f"{path}/messages",
+            json=message_body(attachments=[{"kind": "jd", "text": JD}]),
+        )
+        card = card_of(requested)
+        assert card["args"]["type"] == "job_choice"
+        run_id = UUID(done_of(requested)["run_id"])
+        monkeypatch.setattr(graph, "_apply", stop_after_commit)
+        deciding = asyncio.create_task(
+            async_client.post(
+                f"{path}/actions/{card['action_id']}",
+                json={"decision": "confirm", "job_choice": "new"},
+            )
+        )
+        async with asyncio.timeout(5):
+            try:
+                await committed.wait()
+            finally:
+                app.state.run_launcher.cancel_runs([run_id])
+                await deciding
+        opened = (await async_client.get("/api/conversations")).json()
+        assert len(opened) == 2
+        monkeypatch.setattr(graph, "_apply", original)
+        await _restart_runtime(session_factory, monkeypatch)
+        await app.state.agent_runtime.recover_decided_runs(
+            session_factory, fake, app.state.run_launcher.launch
+        )
+        await app.state.run_launcher.wait_all()
+
+    assert (await async_client.get("/api/conversations")).json() == opened
+    run = (await async_client.get(path)).json()
+    assert run["pending_action"] is None
