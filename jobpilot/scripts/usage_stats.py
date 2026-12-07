@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from jobpilot.config import settings
 from jobpilot.db.session import create_database_engine
-from jobpilot.services.usage_stats import (
+from jobpilot.services.accounts.usage_stats import (
     collect_usage_stats,
     format_usage_stats,
     stats_to_dict,

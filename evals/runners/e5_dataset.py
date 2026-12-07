@@ -19,7 +19,7 @@ from evals.runners.e3_dataset import (
     read_json,
 )
 from evals.runners.e4_ground_check import load_fact_set
-from jobpilot.services.grounding import GroundingFact
+from jobpilot.services.grounding.grounding import GroundingFact
 
 
 @dataclass(frozen=True)

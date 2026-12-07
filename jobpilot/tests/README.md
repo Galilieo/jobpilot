@@ -28,5 +28,5 @@ ASGITransport 在同进程中调用应用，并把数据库依赖替换为测试
 只运行假模型测试时不需要启动 PostgreSQL：
 
 ```bash
-uv run pytest tests/test_fake_model_client.py -q
+uv run pytest tests/platform/test_fake_model_client.py -q
 ```

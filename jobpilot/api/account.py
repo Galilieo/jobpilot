@@ -8,8 +8,8 @@ from jobpilot.api.auth import clear_session_cookie
 from jobpilot.api.deps import AuthenticatedSession, DbSession, current_user
 from jobpilot.api.tailoring import Launcher
 from jobpilot.db.accounts import RestoreResult, restore_account
-from jobpilot.services.account_export import build_account_export
-from jobpilot.services.accounts import request_account_deletion
+from jobpilot.services.accounts.account_export import build_account_export
+from jobpilot.services.accounts.accounts import request_account_deletion
 
 router = APIRouter(prefix="/api/account", tags=["account"])
 

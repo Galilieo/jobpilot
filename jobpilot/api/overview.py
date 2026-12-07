@@ -22,12 +22,12 @@ from jobpilot.db.models import (
     TailoredResume,
 )
 from jobpilot.db.reports import latest_match_reports_by_job
-from jobpilot.services import drafts
-from jobpilot.services.applications import derive_job_stage
-from jobpilot.services.drafts import ItemStatus
-from jobpilot.services.jobs import effective_parsed_job
-from jobpilot.services.matching import JobMatchSummary, summarize_stored_match
-from jobpilot.services.usage_stats import grounding_counts
+from jobpilot.services.accounts.usage_stats import grounding_counts
+from jobpilot.services.applications.applications import derive_job_stage
+from jobpilot.services.facts import drafts
+from jobpilot.services.facts.drafts import ItemStatus
+from jobpilot.services.jobs.jobs import effective_parsed_job
+from jobpilot.services.jobs.matching import JobMatchSummary, summarize_stored_match
 
 router = APIRouter(prefix="/api", tags=["overview"])
 

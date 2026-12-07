@@ -111,7 +111,9 @@ async def _owned_rows(
     )
     items = [dict(row) for row in rows.mappings()]
     if table is Message.__table__:
-        from jobpilot.services.agent.step_details import strip_search_step_excerpts
+        from jobpilot.services.agent.context.step_details import (
+            strip_search_step_excerpts,
+        )
 
         for item in items:
             if isinstance(item.get("steps_json"), list):

@@ -36,29 +36,29 @@ from jobpilot.db.jobs import (
 from jobpilot.db.models import AiRun, JobPosting, JobStage, RunStatus, UserJob
 from jobpilot.db.reports import latest_match_reports_by_job
 from jobpilot.db.runs import set_run_status
-from jobpilot.services.applications import derive_job_stage
-from jobpilot.services.facts import TruncatedOutputError
-from jobpilot.services.injection import detect_injection
-from jobpilot.services.job_facets import (
+from jobpilot.services.applications.applications import derive_job_stage
+from jobpilot.services.facts.facts import TruncatedOutputError
+from jobpilot.services.grounding.keywords import normalize_key
+from jobpilot.services.jobs.job_facets import (
     job_cities,
     job_directions,
     matches_normalized_job_query,
 )
-from jobpilot.services.job_fields import JobChanges, apply_job_changes
-from jobpilot.services.jobs import (
+from jobpilot.services.jobs.job_fields import JobChanges, apply_job_changes
+from jobpilot.services.jobs.jobs import (
     BasicFields,
     ParsedJob,
     effective_parsed_job,
     parse_job,
 )
-from jobpilot.services.keywords import normalize_key
-from jobpilot.services.llm_gateway import (
+from jobpilot.services.jobs.matching import JobMatchSummary, summarize_stored_match
+from jobpilot.services.llm.injection import detect_injection
+from jobpilot.services.llm.llm_gateway import (
     BudgetExhaustedError,
     EmptyModelResponseError,
     ModelBudget,
 )
-from jobpilot.services.matching import JobMatchSummary, summarize_stored_match
-from jobpilot.services.parsing import normalize_text
+from jobpilot.services.llm.parsing import normalize_text
 
 router = APIRouter(prefix="/api", tags=["jobs"])
 

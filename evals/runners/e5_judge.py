@@ -38,15 +38,15 @@ from evals.runners.w_budget import evaluation_http_client
 from jobpilot.config import ModelPurpose, settings
 from jobpilot.db.models import CheckStatus
 from jobpilot.db.session import create_database_engine
-from jobpilot.services.facts import TruncatedOutputError
-from jobpilot.services.llm_gateway import (
+from jobpilot.services.facts.facts import TruncatedOutputError
+from jobpilot.services.llm.llm_gateway import (
     BudgetExhaustedError,
     ModelBudget,
     request_completion,
     wrap_untrusted_text,
 )
-from jobpilot.services.prompts import Prompt, load_prompt
-from jobpilot.services.tailoring import MODEL_ERRORS
+from jobpilot.services.llm.prompts import Prompt, load_prompt
+from jobpilot.services.tailoring.tailoring import MODEL_ERRORS
 
 JUDGE_MODEL = "deepseek-v4-pro"
 JUDGE_BATCH_SIZE = 8

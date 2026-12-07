@@ -36,20 +36,20 @@ from jobpilot.db.models import (
 )
 from jobpilot.db.runs import RunAlreadyFinishedError, set_run_status
 from jobpilot.diagnostics import describe_error, error_locations
-from jobpilot.services import drafts
-from jobpilot.services.jobs import effective_parsed_job
-from jobpilot.services.llm_gateway import ModelBudget
-from jobpilot.services.tailoring_graph import (
+from jobpilot.services.facts import drafts
+from jobpilot.services.jobs.jobs import effective_parsed_job
+from jobpilot.services.llm.llm_gateway import ModelBudget
+from jobpilot.services.memory.writing_preferences import writing_preferences_snapshot
+from jobpilot.services.tailoring.tailoring_graph import (
     TAILOR_MAX_CONCURRENT_REQUESTS,
     TailorDeps,
     run_tailoring,
 )
-from jobpilot.services.tailoring_plan import (
+from jobpilot.services.tailoring.tailoring_plan import (
     TailorFact,
     UnresolvedSectionsError,
     resolve_sections,
 )
-from jobpilot.services.writing_preferences import writing_preferences_snapshot
 
 logger = logging.getLogger("uvicorn.error").getChild("tailoring")
 router = APIRouter(prefix="/api", tags=["tailoring"])

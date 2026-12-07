@@ -28,16 +28,16 @@ from jobpilot.api.idempotency import (
 from jobpilot.db.idempotency import Attempt, KeyScope, Operation
 from jobpilot.db.models import AiRun, ResumeDocument
 from jobpilot.db.runs import RunAlreadyFinishedError
-from jobpilot.services.drafts import DraftCriterion, DraftEducation, DraftItem
-from jobpilot.services.facts import Section
-from jobpilot.services.llm_gateway import ModelBudget
-from jobpilot.services.parsing import normalize_text
-from jobpilot.services.resume_import import (
+from jobpilot.services.facts.drafts import DraftCriterion, DraftEducation, DraftItem
+from jobpilot.services.facts.facts import Section
+from jobpilot.services.facts.resume_import import (
     EXTRACT_BUDGET,
     MAX_RESUME_CHARS,
     MODEL_ERRORS,
     import_resume,
 )
+from jobpilot.services.llm.llm_gateway import ModelBudget
+from jobpilot.services.llm.parsing import normalize_text
 
 router = APIRouter(prefix="/api", tags=["resumes"])
 

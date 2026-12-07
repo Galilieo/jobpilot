@@ -31,10 +31,10 @@ from jobpilot.db.accounts import find_account_by_email
 from jobpilot.db.models import AiRun, ModelCall, RunStatus, User
 from jobpilot.db.runs import set_run_status
 from jobpilot.db.session import create_database_engine
-from jobpilot.services.facts import extract_facts
-from jobpilot.services.llm_gateway import ModelBudget
-from jobpilot.services.parsing import normalize_text
-from jobpilot.services.prompts import load_prompt
+from jobpilot.services.facts.facts import extract_facts
+from jobpilot.services.llm.llm_gateway import ModelBudget
+from jobpilot.services.llm.parsing import normalize_text
+from jobpilot.services.llm.prompts import load_prompt
 from openai import AsyncOpenAI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker

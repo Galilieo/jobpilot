@@ -24,8 +24,8 @@ from jobpilot.db.models import (
     MessageRole,
     ModelCall,
 )
-from jobpilot.services import drafts
-from jobpilot.services.agent.citations import (
+from jobpilot.services.facts import drafts
+from jobpilot.services.agent.context.citations import (
     resolve_citation_locators,
     stored_citations_of,
 )

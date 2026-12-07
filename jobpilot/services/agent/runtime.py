@@ -36,16 +36,17 @@ from jobpilot.db.models import (
 )
 from jobpilot.db.runs import ACTIVE_RUN_STATUSES, finish_run
 from jobpilot.diagnostics import describe_error, error_locations
-from jobpilot.services.agent.citations import (
+from jobpilot.services.agent.context.citations import (
     extract_validated_citations,
     resolve_citation_locators,
 )
-from jobpilot.services.agent.compaction import (
+from jobpilot.services.agent.context.compaction import (
     CompactConflict,
     CompactSchedule,
     schedule_compaction,
 )
-from jobpilot.services.agent.context import serialize
+from jobpilot.services.agent.context.context import serialize
+from jobpilot.services.agent.context.window_messages import CurrentInputOverflow
 from jobpilot.services.agent.graph import build_agent_graph
 from jobpilot.services.agent.questions import load_question_card
 from jobpilot.services.agent.tools import TOOLS
@@ -55,9 +56,8 @@ from jobpilot.services.agent.types import (
     Payload,
     _keep_running,
 )
-from jobpilot.services.agent.window_messages import CurrentInputOverflow
-from jobpilot.services.llm_gateway import DailyModelQuotaError
-from jobpilot.services.message_index import index_finished_run
+from jobpilot.services.llm.llm_gateway import DailyModelQuotaError
+from jobpilot.services.memory.message_index import index_finished_run
 
 logger = logging.getLogger("uvicorn.error").getChild("agent")
 _TIMEOUT_REPLY = "本轮已达到时长上限。已完成的步骤保留在对话中。"

@@ -22,7 +22,7 @@ from jobpilot.db.accounts import (
     find_account_by_email,
     lock_account_for_session,
 )
-from jobpilot.services.auth import (
+from jobpilot.services.accounts.auth import (
     hash_password,
     hash_token,
     new_session_token,

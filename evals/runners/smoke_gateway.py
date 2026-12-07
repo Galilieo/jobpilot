@@ -18,7 +18,7 @@ from jobpilot.db.accounts import find_account_by_email
 from jobpilot.db.models import AiRun, ModelCall, RunStatus, User
 from jobpilot.db.runs import set_run_status
 from jobpilot.db.session import create_database_engine
-from jobpilot.services.llm_gateway import (
+from jobpilot.services.llm.llm_gateway import (
     ModelBudget,
     request_completion,
     wrap_untrusted_text,

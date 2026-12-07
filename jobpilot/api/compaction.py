@@ -9,7 +9,7 @@ from jobpilot.api.deps import CurrentUser, ModelClient, SessionFactory
 from jobpilot.api.tailoring import Launcher
 from jobpilot.db.conversations import find_conversation
 from jobpilot.db.session import read_snapshot
-from jobpilot.services.agent.compaction import (
+from jobpilot.services.agent.context.compaction import (
     CompactConflict,
     CompactResult,
     CompactSchedule,

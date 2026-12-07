@@ -36,21 +36,30 @@ from jobpilot.db.models import (
 )
 from jobpilot.db.runs import ACTIVE_RUN_STATUSES
 from jobpilot.db.session import read_snapshot
-from jobpilot.services.agent.actions import apply_write, bind_job, lock_agent_job
+from jobpilot.services.agent.actions.actions import (
+    apply_write,
+    bind_job,
+    lock_agent_job,
+)
+from jobpilot.services.agent.actions.history import HistoryArgs
+from jobpilot.services.agent.actions.memory_actions import RECORD_TOOLS, prepare_memory
 from jobpilot.services.agent.arguments import JobArgs, ParseJobArgs
-from jobpilot.services.agent.citations import (
+from jobpilot.services.agent.context.citations import (
     mark_delivered_refs,
     register_citable_sources,
 )
-from jobpilot.services.agent.context import (
+from jobpilot.services.agent.context.context import (
     agent_system_message,
     build_context,
     serialize,
     serialize_tool_result,
     summarize_tool_call,
 )
-from jobpilot.services.agent.history import HistoryArgs
-from jobpilot.services.agent.memory_actions import RECORD_TOOLS, prepare_memory
+from jobpilot.services.agent.context.window_messages import (
+    AgentRequest,
+    AgentWindow,
+    CurrentInputOverflow,
+)
 from jobpilot.services.agent.questions import (
     JOB_CHOICE_QUESTION,
     JobSelection,
@@ -72,25 +81,23 @@ from jobpilot.services.agent.types import (
     ToolContext,
     ToolError,
 )
-from jobpilot.services.agent.window_messages import (
-    AgentRequest,
-    AgentWindow,
-    CurrentInputOverflow,
-)
-from jobpilot.services.facts import TruncatedOutputError
-from jobpilot.services.llm_gateway import (
+from jobpilot.services.facts.facts import TruncatedOutputError
+from jobpilot.services.jobs.matching import MatchValidationError
+from jobpilot.services.llm.llm_gateway import (
     AgentModelBudget,
     BudgetExhaustedError,
     ContextOverflowError,
     EmptyModelResponseError,
     request_completion,
 )
-from jobpilot.services.matching import MatchValidationError
-from jobpilot.services.memory_scope import SCOPE_RULES
-from jobpilot.services.prompts import load_prompt
-from jobpilot.services.request_window import InputTokenHistory, estimate_request_tokens
-from jobpilot.services.resume_versions import ResumeNotFoundError
-from jobpilot.services.tailoring_store import TailorInputError
+from jobpilot.services.llm.prompts import load_prompt
+from jobpilot.services.llm.request_window import (
+    InputTokenHistory,
+    estimate_request_tokens,
+)
+from jobpilot.services.memory.memory_scope import SCOPE_RULES
+from jobpilot.services.tailoring.resume_versions import ResumeNotFoundError
+from jobpilot.services.tailoring.tailoring_store import TailorInputError
 
 _BUDGET_REPLY = "本轮额度已用完。已完成的步骤保留在对话中，可以发消息继续。"
 _TOOL_FAILURES = (

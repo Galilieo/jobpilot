@@ -33,14 +33,14 @@ from jobpilot.config import REPO_ROOT, ModelPurpose, settings
 from jobpilot.db.models import AiRun, ModelCall, RunStatus
 from jobpilot.db.runs import set_run_status
 from jobpilot.db.session import create_database_engine
-from jobpilot.services.facts import TruncatedOutputError
-from jobpilot.services.llm_gateway import (
+from jobpilot.services.facts.facts import TruncatedOutputError
+from jobpilot.services.llm.llm_gateway import (
     BudgetExhaustedError,
     EmptyModelResponseError,
     ModelBudget,
 )
-from jobpilot.services.matching import BuiltMatchReport, MatchValidationError, match_job
-from jobpilot.services.prompts import load_prompt
+from jobpilot.services.jobs.matching import BuiltMatchReport, MatchValidationError, match_job
+from jobpilot.services.llm.prompts import load_prompt
 
 RESULT_DIR = REPO_ROOT / "evals" / "results"
 OFFICIAL_TEST_RUNS = 3

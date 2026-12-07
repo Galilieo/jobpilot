@@ -28,22 +28,22 @@ from jobpilot.api.tailoring import _MAX_CONCURRENT_REQUESTS, _TAILOR_BUDGET
 from jobpilot.config import REPO_ROOT, ModelPurpose, settings
 from jobpilot.db.models import STOP_REASON_STATUS, CheckStatus, RunStatus, StopReason
 from jobpilot.db.session import create_database_engine
-from jobpilot.services.facts import TruncatedOutputError
-from jobpilot.services.llm_gateway import (
+from jobpilot.services.facts.facts import TruncatedOutputError
+from jobpilot.services.llm.llm_gateway import (
     BudgetExhaustedError,
     ModelBudget,
     request_completion,
     wrap_untrusted_text,
 )
-from jobpilot.services.prompts import Prompt, load_prompt
-from jobpilot.services.tailoring import MODEL_ERRORS, CheckLevel
-from jobpilot.services.tailoring_graph import (
+from jobpilot.services.llm.prompts import Prompt, load_prompt
+from jobpilot.services.tailoring.tailoring import MODEL_ERRORS, CheckLevel
+from jobpilot.services.tailoring.tailoring_graph import (
     TailorDeps,
     TailorReplay,
     TailorState,
     run_tailoring,
 )
-from jobpilot.services.tailoring_store import stop_reason_of
+from jobpilot.services.tailoring.tailoring_store import stop_reason_of
 
 PROMPT_DIR = REPO_ROOT / "evals" / "prompts"
 PLACEHOLDER = "【待补】"

@@ -26,13 +26,13 @@ from jobpilot.db.conversations import (
 from jobpilot.db.jobs import JobLockConflict, lock_job_for_binding
 from jobpilot.db.models import Conversation, MessageRole, RunStatus
 from jobpilot.db.session import read_snapshot
-from jobpilot.services.agent.citations import resolve_message_citations
+from jobpilot.services.agent.context.citations import resolve_message_citations
+from jobpilot.services.agent.context.step_details import resolve_search_steps
 from jobpilot.services.agent.runtime import (
     ConfirmationStatus,
     card_payload,
     confirmation_status,
 )
-from jobpilot.services.agent.step_details import resolve_search_steps
 
 router = APIRouter(prefix="/api/conversations", tags=["conversations"])
 Title = Annotated[

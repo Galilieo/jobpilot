@@ -19,8 +19,8 @@ from evals.runners.e3_dataset import (
     load_labels,
 )
 from jobpilot.config import REPO_ROOT
-from jobpilot.services.criteria_match import parse_requirement
-from jobpilot.services.matching import ModelMatchVerdict
+from jobpilot.services.jobs.criteria_match import parse_requirement
+from jobpilot.services.jobs.matching import ModelMatchVerdict
 
 SAMPLE_COUNT = 50
 RANDOM_SEED = 20261126

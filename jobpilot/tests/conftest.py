@@ -22,7 +22,10 @@ from jobpilot.db.models import AiRun, Base
 from jobpilot.db.session import create_database_engine, get_session
 from jobpilot.main import app
 from jobpilot.tests.fakes import FakeModelClient
-from jobpilot.tests.test_call_accounting import completion_response, fake_upstream
+from jobpilot.tests.platform.test_call_accounting import (
+    completion_response,
+    fake_upstream,
+)
 
 
 @pytest.fixture(autouse=True)

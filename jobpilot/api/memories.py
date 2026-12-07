@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Response
 
 from jobpilot.api.deps import CurrentUser, DbSession
 from jobpilot.db.memories import find_writing_preference, list_memories
-from jobpilot.services.memories import (
+from jobpilot.services.memory.memories import (
     MANUAL_SOURCE,
     MemoryCollection,
     MemoryEdit,
@@ -23,7 +23,7 @@ from jobpilot.services.memories import (
     revision_memory,
     save_memory,
 )
-from jobpilot.services.writing_preferences import (
+from jobpilot.services.memory.writing_preferences import (
     WritingPreferences,
     WritingPreferenceUpdate,
     WritingPreferenceView,

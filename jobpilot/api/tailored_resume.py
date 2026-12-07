@@ -29,11 +29,11 @@ from jobpilot.db.models import (
     TailoredResume,
     UserJob,
 )
-from jobpilot.services import drafts
-from jobpilot.services.grounding import GroundingFact, organizations_of
-from jobpilot.services.jobs import BasicFields, ParsedJob, effective_parsed_job
-from jobpilot.services.resume_content import ResumeContent
-from jobpilot.services.resume_export import (
+from jobpilot.services.facts import drafts
+from jobpilot.services.grounding.grounding import GroundingFact, organizations_of
+from jobpilot.services.jobs.jobs import BasicFields, ParsedJob, effective_parsed_job
+from jobpilot.services.tailoring.resume_content import ResumeContent
+from jobpilot.services.tailoring.resume_export import (
     EditorContext,
     RenderMode,
     render_html,
@@ -41,7 +41,7 @@ from jobpilot.services.resume_export import (
     to_docx,
     to_markdown,
 )
-from jobpilot.services.resume_versions import (
+from jobpilot.services.tailoring.resume_versions import (
     BulletNotFoundError,
     LoadedResume,
     NoValidFactsError,

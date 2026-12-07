@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from typing_extensions import TypedDict
 
-from jobpilot.services.llm_gateway import AgentModelBudget
+from jobpilot.services.llm.llm_gateway import AgentModelBudget
 
 Payload = dict[str, Any]
 SendEvent = Callable[[str, Payload], None]

@@ -18,10 +18,10 @@ from jobpilot.db.models import (
     FactSetCriterion,
     FactSetEducation,
 )
-from jobpilot.services.criteria_match import CriterionCandidate, EducationCandidate
-from jobpilot.services.jobs import JobExtraction, ParsedJob, build_parsed_job
-from jobpilot.services.matching import FactCandidate, MatchInputs, ModelMatchVerdict
-from jobpilot.services.parsing import normalize_text
+from jobpilot.services.jobs.criteria_match import CriterionCandidate, EducationCandidate
+from jobpilot.services.jobs.jobs import JobExtraction, ParsedJob, build_parsed_job
+from jobpilot.services.jobs.matching import FactCandidate, MatchInputs, ModelMatchVerdict
+from jobpilot.services.llm.parsing import normalize_text
 
 DATASETS = REPO_ROOT / "evals" / "datasets"
 E3_DIR = DATASETS / "e3"

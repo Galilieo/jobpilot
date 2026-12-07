@@ -18,8 +18,8 @@ from evals.runners.e3_dataset import (
     load_labels,
     read_json,
 )
-from jobpilot.services.jobs import RequirementType
-from jobpilot.services.matching import ModelMatchVerdict
+from jobpilot.services.jobs.jobs import RequirementType
+from jobpilot.services.jobs.matching import ModelMatchVerdict
 
 VERDICTS = tuple(ModelMatchVerdict)
 GROUPS = ("总计", "硬性", "加分", "程序", "模型")

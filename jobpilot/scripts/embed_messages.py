@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from jobpilot.config import settings
 from jobpilot.db.session import create_database_engine
-from jobpilot.services.message_index import backfill_message_index
+from jobpilot.services.memory.message_index import backfill_message_index
 
 
 async def main() -> int:

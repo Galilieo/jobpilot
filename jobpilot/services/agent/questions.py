@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from jobpilot.db.models import AgentAction
-from jobpilot.services.agent.fact_publish_actions import (
+from jobpilot.services.agent.actions.fact_publish_actions import (
     validate_publish_decision,
 )
 from jobpilot.services.agent.types import (

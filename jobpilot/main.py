@@ -37,10 +37,10 @@ from jobpilot.db.idempotency import fail_interrupted_keys
 from jobpilot.db.runs import fail_abandoned_runs
 from jobpilot.db.session import check_database, create_database_engine, get_session
 from jobpilot.diagnostics import describe_error, error_locations
-from jobpilot.services.accounts import purge_daily, purge_with_logging
+from jobpilot.services.accounts.accounts import purge_daily, purge_with_logging
 from jobpilot.services.agent.runtime import AgentRuntime
-from jobpilot.services.applications import ApplicationError
-from jobpilot.services.llm_gateway import DailyModelQuotaError
+from jobpilot.services.applications.applications import ApplicationError
+from jobpilot.services.llm.llm_gateway import DailyModelQuotaError
 
 logger = logging.getLogger("uvicorn.error").getChild("jobpilot")
 

@@ -18,8 +18,8 @@ from typing import Any
 
 from evals.runners.e1_score import Item, match, pct
 from jobpilot.config import REPO_ROOT
-from jobpilot.services.facts import locate_quote
-from jobpilot.services.keywords import normalize_keywords
+from jobpilot.services.facts.facts import locate_quote
+from jobpilot.services.grounding.keywords import normalize_keywords
 
 RESULT_DIR = REPO_ROOT / "evals" / "results"
 ANNOTATION_DIR = REPO_ROOT / "evals" / "private" / "annotations"

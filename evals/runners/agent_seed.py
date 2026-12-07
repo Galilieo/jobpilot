@@ -29,8 +29,8 @@ from jobpilot.db.models import (
     TailoredResume,
     User,
 )
-from jobpilot.services.message_index import backfill_message_index
-from jobpilot.services.resume_content import (
+from jobpilot.services.memory.message_index import backfill_message_index
+from jobpilot.services.tailoring.resume_content import (
     Entry,
     ResumeContent,
     ResumeSection,

@@ -35,20 +35,20 @@ from jobpilot.db.conversation_search import (
 )
 from jobpilot.db.models import Conversation, User
 from jobpilot.db.session import create_database_engine
-from jobpilot.services.conversation_retrieval import (
+from jobpilot.services.memory.conversation_retrieval import (
     FUSION_CANDIDATE_LIMIT,
     SearchHit,
     SearchSource,
     fuse_rankings,
     source_hits,
 )
-from jobpilot.services.conversation_terms import (
+from jobpilot.services.memory.conversation_terms import (
     TFIDF_KEYWORD_LIMIT,
     KeywordSelection,
     keyword_query_terms,
 )
-from jobpilot.services.embedding import embed_texts
-from jobpilot.services.message_index import backfill_message_index
+from jobpilot.services.llm.embedding import embed_texts
+from jobpilot.services.memory.message_index import backfill_message_index
 
 RESULTS_DIR = REPO_ROOT / "evals" / "results"
 RETRIEVAL_PROTOCOL = "or-cd"

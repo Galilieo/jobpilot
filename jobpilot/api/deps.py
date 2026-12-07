@@ -13,7 +13,7 @@ from jobpilot.db.accounts import LoginSession, find_login_session
 from jobpilot.db.models import RunStatus, User
 from jobpilot.db.runs import RunAlreadyFinishedError, finish_run
 from jobpilot.db.session import get_session
-from jobpilot.services.auth import hash_token
+from jobpilot.services.accounts.auth import hash_token
 
 DbSession = Annotated[AsyncSession, Depends(get_session)]
 PENDING_ACCOUNT_DETAIL = "账号待删除，可恢复账号、导出数据或退出登录"

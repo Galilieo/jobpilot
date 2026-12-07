@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from jobpilot.config import settings
 from jobpilot.db.session import create_database_engine
-from jobpilot.services.accounts import purge_accounts
+from jobpilot.services.accounts.accounts import purge_accounts
 
 
 async def main() -> int:

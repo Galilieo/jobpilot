@@ -24,8 +24,8 @@ from jobpilot.db.models import (
     FactSetEducation,
     Responsibility,
 )
-from jobpilot.services import drafts
-from jobpilot.services.drafts import (
+from jobpilot.services.facts import drafts
+from jobpilot.services.facts.drafts import (
     CannotConfirmError,
     CriterionInput,
     CriterionValueError,

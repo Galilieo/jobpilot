@@ -12,8 +12,11 @@ from jobpilot.api.deps import CurrentUser, DbSession, SessionFactory
 from jobpilot.api.idempotency import RequiredKey, idempotent_request, save_snapshot
 from jobpilot.api.tailored_resume import preview_csp
 from jobpilot.db.idempotency import Attempt, KeyScope, Operation
-from jobpilot.services.application_diff import ApplicationDiff, compare_application
-from jobpilot.services.applications import (
+from jobpilot.services.applications.application_diff import (
+    ApplicationDiff,
+    compare_application,
+)
+from jobpilot.services.applications.applications import (
     ApplicationChanges,
     ApplicationDetail,
     ApplicationError,

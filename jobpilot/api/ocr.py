@@ -14,7 +14,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from jobpilot.api.deps import CurrentUser
-from jobpilot.services.parsing import (
+from jobpilot.services.llm.parsing import (
     MAX_OCR_IMAGES,
     NeedsOcrError,
     ParseError,

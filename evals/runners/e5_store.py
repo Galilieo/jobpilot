@@ -22,8 +22,8 @@ from jobpilot.db.models import (
     User,
     UserJob,
 )
-from jobpilot.services.facts import locate_quote
-from jobpilot.services.resume_content import BaseSection
+from jobpilot.services.facts.facts import locate_quote
+from jobpilot.services.tailoring.resume_content import BaseSection
 
 Factory = async_sessionmaker[AsyncSession]
 

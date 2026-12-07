@@ -32,11 +32,16 @@ from jobpilot.db.models import (
     MessageRole,
     RunStatus,
 )
-from jobpilot.services.agent.actions import undo_write, verify_action_version
-from jobpilot.services.agent.application_actions import confirm_application
-from jobpilot.services.agent.citations import resolve_message_citations
-from jobpilot.services.agent.context import build_memory_snapshot, render_user_content
-from jobpilot.services.agent.memory_actions import RECORD_TOOLS
+from jobpilot.services.agent.actions.actions import undo_write, verify_action_version
+from jobpilot.services.agent.actions.application_actions import confirm_application
+from jobpilot.services.agent.actions.memory_actions import RECORD_TOOLS
+from jobpilot.services.agent.context.citations import resolve_message_citations
+from jobpilot.services.agent.context.context import (
+    build_memory_snapshot,
+    render_user_content,
+)
+from jobpilot.services.agent.context.step_details import resolve_search_steps
+from jobpilot.services.agent.context.window_messages import AgentWindow
 from jobpilot.services.agent.questions import validate_card_decision
 from jobpilot.services.agent.runtime import (
     AgentRuntime,
@@ -44,12 +49,10 @@ from jobpilot.services.agent.runtime import (
     card_payload,
     done_event,
 )
-from jobpilot.services.agent.step_details import resolve_search_steps
 from jobpilot.services.agent.tools import TOOL_DEFINITIONS
 from jobpilot.services.agent.types import Decision, DecisionIn, Payload, ToolError
-from jobpilot.services.agent.window_messages import AgentWindow
-from jobpilot.services.prompts import load_prompt
-from jobpilot.services.request_window import InputTokenHistory
+from jobpilot.services.llm.prompts import load_prompt
+from jobpilot.services.llm.request_window import InputTokenHistory
 
 router = APIRouter(prefix="/api", tags=["agent"])
 

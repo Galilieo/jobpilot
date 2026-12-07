@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from jobpilot.config import REPO_ROOT
 from jobpilot.db.models import AiRun, Conversation, Message, MessageRole, RunStatus
-from jobpilot.services.message_index import CHUNK_MAX_CHARS, chunk_spans
+from jobpilot.services.memory.message_index import CHUNK_MAX_CHARS, chunk_spans
 
 E13_DIR = REPO_ROOT / "evals" / "datasets" / "e13"
 DATASET_VERSION = "e13-v3"

@@ -20,7 +20,7 @@ from statistics import mean
 from typing import Any
 
 from jobpilot.config import REPO_ROOT
-from jobpilot.services.facts import locate_quote, numbers_missing_from_quote
+from jobpilot.services.facts.facts import locate_quote, numbers_missing_from_quote
 
 RESULT_DIR = REPO_ROOT / "evals" / "results"
 REPORT_DIR = REPO_ROOT / "evals" / "reports"

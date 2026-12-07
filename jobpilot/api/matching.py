@@ -35,20 +35,15 @@ from jobpilot.db.models import (
 )
 from jobpilot.db.reports import add_match_report
 from jobpilot.db.runs import set_run_status
-from jobpilot.services import drafts
-from jobpilot.services.criteria_match import LocationCheck
-from jobpilot.services.facts import TruncatedOutputError
-from jobpilot.services.jobs import (
+from jobpilot.services.facts import drafts
+from jobpilot.services.facts.facts import TruncatedOutputError
+from jobpilot.services.jobs.criteria_match import LocationCheck
+from jobpilot.services.jobs.jobs import (
     ParsedJob,
     RequirementType,
     effective_parsed_job,
 )
-from jobpilot.services.llm_gateway import (
-    BudgetExhaustedError,
-    EmptyModelResponseError,
-    ModelBudget,
-)
-from jobpilot.services.matching import (
+from jobpilot.services.jobs.matching import (
     CoverageCounts,
     FactCandidate,
     MatchInputs,
@@ -58,6 +53,11 @@ from jobpilot.services.matching import (
     load_match_inputs,
     match_job,
     summarize_report_counts,
+)
+from jobpilot.services.llm.llm_gateway import (
+    BudgetExhaustedError,
+    EmptyModelResponseError,
+    ModelBudget,
 )
 
 router = APIRouter(prefix="/api", tags=["matching"])

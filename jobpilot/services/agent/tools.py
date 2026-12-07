@@ -8,8 +8,8 @@ from openai.types.chat import ChatCompletionToolUnionParam
 from pydantic import ValidationError
 
 from jobpilot.db.memory_schema import WRITING_CHOICE_TYPES
-from jobpilot.services.agent import actions, generation, read_tools
-from jobpilot.services.agent.application_actions import (
+from jobpilot.services.agent.actions import actions, generation, read_tools
+from jobpilot.services.agent.actions.application_actions import (
     DeleteApplicationArgs,
     ReadApplicationsArgs,
     RecordApplicationArgs,
@@ -18,6 +18,47 @@ from jobpilot.services.agent.application_actions import (
     prepare_application_delete,
     prepare_application_update,
     read_applications,
+)
+from jobpilot.services.agent.actions.conversation_search import (
+    SearchConversationArgs,
+    search_conversations,
+)
+from jobpilot.services.agent.actions.fact_actions import (
+    EditFactDraftArgs,
+    ImportResumeArgs,
+    edit_fact_draft,
+    import_resume,
+)
+from jobpilot.services.agent.actions.fact_publish_actions import (
+    PublishFactsArgs,
+    prepare_publish,
+)
+from jobpilot.services.agent.actions.history import HistoryArgs, read_history
+from jobpilot.services.agent.actions.job_edit_actions import (
+    DeleteJobArgs,
+    UpdateJobFieldsArgs,
+    prepare_job_delete,
+    prepare_job_fields,
+)
+from jobpilot.services.agent.actions.job_note_actions import (
+    AddJobNoteArgs,
+    prepare_job_note,
+)
+from jobpilot.services.agent.actions.memory_actions import (
+    ForgetArgs,
+    RememberArgs,
+    SetWritingPreferenceArgs,
+    record_memory,
+)
+from jobpilot.services.agent.actions.resume_header_actions import (
+    EditHeaderArgs,
+    prepare_header,
+)
+from jobpilot.services.agent.actions.resume_version_actions import (
+    ResetResumeArgs,
+    UseFactsArgs,
+    prepare_reset,
+    prepare_use_facts,
 )
 from jobpilot.services.agent.arguments import (
     AskArgs,
@@ -29,41 +70,6 @@ from jobpilot.services.agent.arguments import (
     ResumeArgs,
     SetJobArgs,
     TailorArgs,
-)
-from jobpilot.services.agent.conversation_search import (
-    SearchConversationArgs,
-    search_conversations,
-)
-from jobpilot.services.agent.fact_actions import (
-    EditFactDraftArgs,
-    ImportResumeArgs,
-    edit_fact_draft,
-    import_resume,
-)
-from jobpilot.services.agent.fact_publish_actions import (
-    PublishFactsArgs,
-    prepare_publish,
-)
-from jobpilot.services.agent.history import HistoryArgs, read_history
-from jobpilot.services.agent.job_edit_actions import (
-    DeleteJobArgs,
-    UpdateJobFieldsArgs,
-    prepare_job_delete,
-    prepare_job_fields,
-)
-from jobpilot.services.agent.job_note_actions import AddJobNoteArgs, prepare_job_note
-from jobpilot.services.agent.memory_actions import (
-    ForgetArgs,
-    RememberArgs,
-    SetWritingPreferenceArgs,
-    record_memory,
-)
-from jobpilot.services.agent.resume_header_actions import EditHeaderArgs, prepare_header
-from jobpilot.services.agent.resume_version_actions import (
-    ResetResumeArgs,
-    UseFactsArgs,
-    prepare_reset,
-    prepare_use_facts,
 )
 from jobpilot.services.agent.types import (
     Payload,

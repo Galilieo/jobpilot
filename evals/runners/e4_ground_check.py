@@ -40,15 +40,15 @@ from jobpilot.db.models import (
 )
 from jobpilot.db.runs import set_run_status
 from jobpilot.db.session import create_database_engine
-from jobpilot.services.grounding import (
+from jobpilot.services.grounding.grounding import (
     STRUCTURE_KINDS,
     GroundingFact,
     check_grounding,
     organizations_of,
 )
-from jobpilot.services.llm_gateway import ModelBudget
-from jobpilot.services.prompts import load_prompt
-from jobpilot.services.semantic_check import ground_check
+from jobpilot.services.llm.llm_gateway import ModelBudget
+from jobpilot.services.llm.prompts import load_prompt
+from jobpilot.services.grounding.semantic_check import ground_check
 
 E4_DIR = REPO_ROOT / "evals" / "datasets" / "e4"
 ANNOTATION_DIR = REPO_ROOT / "evals" / "datasets" / "annotations"
