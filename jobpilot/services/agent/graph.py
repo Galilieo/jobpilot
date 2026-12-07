@@ -49,7 +49,9 @@ from jobpilot.services.agent.context.citations import (
     register_citable_sources,
 )
 from jobpilot.services.agent.context.context import (
-    agent_system_message,
+    TASK_STATE_TOOL_KEY,
+    agent_prefix_and_task_state,
+    append_task_state,
     build_context,
     serialize,
     serialize_tool_result,
@@ -200,13 +202,29 @@ def _uses_body_as_jd(call: ToolCall) -> bool:
         return False
 
 
+def _shrink_tool_content(raw: str, limit: int) -> str:
+    """压短工具回包时保留尾部更新的任务状态，避免缩窗后状态丢失。"""
+    payload = loads(raw)
+    if not isinstance(payload, dict) or TASK_STATE_TOOL_KEY not in payload:
+        return serialize_tool_result(payload, limit=limit)
+    task_state = payload[TASK_STATE_TOOL_KEY]
+    rest = {key: value for key, value in payload.items() if key != TASK_STATE_TOOL_KEY}
+    shrunk = loads(serialize_tool_result(rest, limit=limit))
+    if isinstance(shrunk, dict):
+        return serialize({**shrunk, TASK_STATE_TOOL_KEY: task_state})
+    return serialize_tool_result(payload, limit=limit)
+
+
 def _shrink_tool_results(
     state: AgentState,
     messages: list[ChatCompletionMessageParam],
+    *,
+    prefix_count: int = 1,
 ) -> list[ChatCompletionMessageParam]:
-    """把本轮新产生的工具结果压短；之前轮次的历史保持原样。"""
-    # 第 0 条是系统消息，之后是之前轮次的历史，本轮的消息从 prior_end 开始。
-    prior_end = 1 + sum(item["count"] for item in state.get("history_boundaries", []))
+    """把本轮新产生的工具结果压短；固定前缀和之前轮次的历史保持原样。"""
+    prior_end = prefix_count + sum(
+        item["count"] for item in state.get("history_boundaries", [])
+    )
     adapted = list(messages)
     limit = max(128, settings.agent_limits.tool_result_bytes // 8)
     for index in range(prior_end, len(adapted)):
@@ -214,9 +232,7 @@ def _shrink_tool_results(
         if message["role"] == "tool" and isinstance(message["content"], str):
             adapted[index] = {
                 **message,
-                "content": serialize_tool_result(
-                    loads(message["content"]), limit=limit
-                ),
+                "content": _shrink_tool_content(message["content"], limit),
             }
     return adapted
 
@@ -226,6 +242,7 @@ def _request_for(
     messages: list[ChatCompletionMessageParam],
     window: AgentWindow,
     *,
+    prefix_count: int = 1,
     smaller_than: int | None = None,
 ) -> AgentRequest | None:
     """按窗口组请求；放不下就压短本轮工具结果再试一次，仍放不下返回 None。
@@ -233,11 +250,15 @@ def _request_for(
     smaller_than 是接口拒绝过的请求大小，重组时要比它小。
     """
     history = state.get("history_boundaries", [])
-    request = window.request(messages, history, smaller_than=smaller_than)
+    request = window.request(
+        messages, history, prefix_count=prefix_count, smaller_than=smaller_than
+    )
     if request is not None:
         return request
-    trimmed = _shrink_tool_results(state, messages)
-    return window.request(trimmed, history, smaller_than=smaller_than)
+    trimmed = _shrink_tool_results(state, messages, prefix_count=prefix_count)
+    return window.request(
+        trimmed, history, prefix_count=prefix_count, smaller_than=smaller_than
+    )
 
 
 class _TextRelay:
@@ -282,11 +303,19 @@ def _smaller_request(
     messages: list[ChatCompletionMessageParam],
     window: AgentWindow,
     rejected: AgentRequest,
+    *,
+    prefix_count: int = 1,
 ) -> AgentRequest:
     rejected_size = estimate_request_tokens(
         window.outbound(rejected.messages), TOOL_DEFINITIONS
     )
-    retry = _request_for(state, messages, window, smaller_than=rejected_size)
+    retry = _request_for(
+        state,
+        messages,
+        window,
+        prefix_count=prefix_count,
+        smaller_than=rejected_size,
+    )
     if retry is None:
         raise CurrentInputOverflow(
             "模型窗口不足，请拆分本轮消息或附件再发送。"
@@ -300,6 +329,7 @@ async def _send_main(
     messages: list[ChatCompletionMessageParam],
     window: AgentWindow,
     *,
+    prefix_count: int = 1,
     tool_choice: str | None = None,
 ) -> tuple[ChatCompletion, bool]:
     """发主对话请求，返回模型输出和是否已经向界面流出过文字。
@@ -307,7 +337,7 @@ async def _send_main(
     窗口按估算的 token 数组请求，估算偏小被接口拒绝时，按被拒的大小缩小后重发一次；
     已经流出文字就不能重发，否则界面上会出现两段回答。
     """
-    request = _request_for(state, messages, window)
+    request = _request_for(state, messages, window, prefix_count=prefix_count)
     if request is None:
         raise CurrentInputOverflow("本轮输入超出模型窗口，请拆分消息或附件再发送。")
     relay = _TextRelay(agent)
@@ -318,48 +348,60 @@ async def _send_main(
         window.tokens.clear()
         if relay.emitted:
             raise
-        request = _smaller_request(state, messages, window, request)
+        request = _smaller_request(
+            state, messages, window, request, prefix_count=prefix_count
+        )
         completion = await send(request)
     usage = completion.usage
     window.record(request, usage.prompt_tokens if usage is not None else None)
     return completion, relay.emitted
 
 
-async def _main_messages(
+async def _prepare_main_messages(
     agent: AgentDeps, state: AgentState
-) -> list[ChatCompletionMessageParam]:
-    """主调用的消息：每次换上最新的系统消息，再接上对话。"""
+) -> tuple[
+    list[ChatCompletionMessageParam],
+    list[ChatCompletionMessageParam],
+    int,
+    str,
+]:
+    """拼装主调用消息：静态前缀 + 增量任务状态，避免改写已发送前缀破坏缓存。"""
     async with read_snapshot(agent.sessions) as session:
-        system = await agent_system_message(
+        prefix, tasks, task_json = await agent_prefix_and_task_state(
             agent, session, summary=state.get("work_summary")
         )
-    if state.get("tool_limit_reached"):
-        system = {
-            **system,
-            "content": (
-                f"{system['content']}\n\n本轮工具调用次数已用完，禁止再调用工具；"
-                "请直接根据已获取的结果回答用户，未查全的部分如实说明。"
-            ),
-        }
     history = state["messages"]
-    # 老检查点和后续工具轮次会带上一份系统消息，主调用前替换为最新状态。
+    # 兼容升级前暂停在等待确认的老检查点：老状态首条可能是系统消息。
     if history and history[0]["role"] == "system":
         history = history[1:]
-    return [system, *history]
+    conversation = list(history)
+    last_state = state.get("last_task_state", "")
+    if (
+        tasks is not None
+        and task_json is not None
+        and task_json != last_state
+        and conversation
+    ):
+        conversation[-1] = append_task_state(conversation[-1], tasks, task_json)
+        last_state = task_json
+    return [*prefix, *conversation], conversation, len(prefix), last_state
 
 
 async def _call_model(
     agent: AgentDeps, state: AgentState, window: AgentWindow
 ) -> AgentState:
     """调一次主模型；有工具调用就去选工具，没有就把回复当作本轮答复。"""
-    messages = await _main_messages(agent, state)
+    outbound, conversation, prefix_count, last_state = await _prepare_main_messages(
+        agent, state
+    )
     limit_reached = bool(state.get("tool_limit_reached"))
     try:
         completion, emitted = await _send_main(
             agent,
             state,
-            messages,
+            outbound,
             window,
+            prefix_count=prefix_count,
             tool_choice="none" if limit_reached else None,
         )
     except BudgetExhaustedError:
@@ -368,13 +410,15 @@ async def _call_model(
     except Exception:
         window.tokens.clear()
         raise
-    output, calls = _model_message(completion, len(messages))
+    output, calls = _model_message(completion, len(outbound))
     if calls and emitted:
         # 流出的是调用工具前的过渡文字，工具结果回来后模型会重新写答复。
         agent.emit("text_reset", {})
     return {
         "seconds_left": agent.seconds_left,
-        "messages": [*messages, output],
+        "messages": [*conversation, output],
+        "prefix_count": prefix_count,
+        "last_task_state": last_state,
         "calls": calls,
         "message_used_as_jd": state.get("message_used_as_jd", False)
         or any(_uses_body_as_jd(call) for call in calls),

@@ -43,20 +43,18 @@ def _omit(
     messages: list[ChatCompletionMessageParam],
     history: list[HistoryBoundary],
     count: int,
+    *,
+    prefix_count: int = 1,
 ) -> list[ChatCompletionMessageParam]:
     if not count:
         return messages
     omitted = history[:count]
-    end = 1 + sum(item["count"] for item in omitted)
-    system = messages[0]
-    notice = _gap(omitted[0]["first_seq"], omitted[-1]["last_seq"])
-    return [
-        {
-            "role": "system",
-            "content": f"{system['content']}\n{notice}",
-        },
-        *messages[end:],
-    ]
+    end = prefix_count + sum(item["count"] for item in omitted)
+    notice: ChatCompletionMessageParam = {
+        "role": "user",
+        "content": _gap(omitted[0]["first_seq"], omitted[-1]["last_seq"]),
+    }
+    return [*messages[:prefix_count], notice, *messages[end:]]
 
 
 @dataclass
@@ -86,6 +84,7 @@ class AgentWindow:
         messages: list[ChatCompletionMessageParam],
         history: list[HistoryBoundary],
         *,
+        prefix_count: int = 1,
         smaller_than: int | None = None,
     ) -> AgentRequest | None:
         window = settings.effective_window(ModelPurpose.AGENT)
@@ -95,7 +94,7 @@ class AgentWindow:
         else:
             target = window - reserve
         for count in range(len(history) + 1):
-            candidate = _omit(messages, history, count)
+            candidate = _omit(messages, history, count, prefix_count=prefix_count)
             estimated = self.estimate(candidate)
             if estimated <= target:
                 return AgentRequest(

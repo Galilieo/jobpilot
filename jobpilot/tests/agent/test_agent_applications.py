@@ -10,6 +10,7 @@ from sqlalchemy import select
 from jobpilot.api.deps import get_model_client
 from jobpilot.db.models import AiRun, TailoredResume
 from jobpilot.main import app
+from jobpilot.services.llm.prompts import load_prompt
 from jobpilot.tests.agent.test_agent_api import (
     batch,
     card_of,
@@ -137,8 +138,13 @@ async def test_latest_resume_uses_completion_order_for_card_job_state_list_and_d
     path = f"/api/conversations/{conversation.json()['conversation_id']}"
 
     def respond(request: httpx.Request) -> httpx.Response:
-        system = loads(request.content)["messages"][0]["content"]
-        assert f'"resume":{{"run_id":"{earlier_started.run_id}"' in system
+        messages = loads(request.content)["messages"]
+        assert messages[0]["content"] == load_prompt("agent").text
+        block = messages[-1]["content"].split(
+            '任务状态\n<untrusted_data label="task_state">\n', 1
+        )[1]
+        state = loads(block.split("\n</untrusted_data>", 1)[0])
+        assert state["resume"]["run_id"] == str(earlier_started.run_id)
         return _record_application_reply(request)
 
     async with fake_upstream(respond) as fake:

@@ -642,15 +642,14 @@ async def test_prompt_keeps_all_turns_under_window_and_keeps_database_history(
                 f"{path}/messages", json=message_body(f"第 {index} 轮")
             )
             assert done_of(result)["status"] == "succeeded"
-        assert [msg["content"] for msg in captured[-1] if msg["role"] == "user"] == [
-            f"第 {index} 轮" for index in range(12)
-        ]
+        user_texts = [msg["content"] for msg in captured[-1] if msg["role"] == "user"]
+        assert user_texts[:-1] == [f"第 {index} 轮" for index in range(11)]
+        assert user_texts[-1].startswith("第 11 轮\n任务状态\n")
         result = await async_client.post(
             f"{path}/messages", json=message_body("保留本轮")
         )
         assert done_of(result)["status"] == "succeeded"
-    assert [msg["content"] for msg in captured[-1] if msg["role"] == "user"] == [
-        *(f"第 {index} 轮" for index in range(12)),
-        "保留本轮",
-    ]
+    user_texts = [msg["content"] for msg in captured[-1] if msg["role"] == "user"]
+    assert user_texts[:-1] == [f"第 {index} 轮" for index in range(12)]
+    assert user_texts[-1].startswith("保留本轮\n任务状态\n")
     assert len((await async_client.get(path)).json()["messages"]) == 26

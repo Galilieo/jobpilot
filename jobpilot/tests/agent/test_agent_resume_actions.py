@@ -450,7 +450,8 @@ async def test_polish_and_ground_check_do_not_receive_freeform_memory(
         payload = loads(request.content)
         messages = payload["messages"]
         if payload.get("stream"):
-            assert memory in messages[0]["content"]
+            assert memory not in messages[0]["content"]
+            assert memory in messages[1]["content"]
             return batch(
                 (
                     "edit_resume_item",

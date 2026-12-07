@@ -79,6 +79,8 @@ class HistoryBoundary(TypedDict):
 
 
 class AgentState(TypedDict, total=False):
+    prefix_count: int
+    last_task_state: str
     history_boundaries: list[HistoryBoundary]
     work_summary: Payload | None
     run_id: str

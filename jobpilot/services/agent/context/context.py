@@ -3,11 +3,15 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from itertools import groupby
-from json import dumps
-from typing import Any
+from json import dumps, loads
+from typing import Any, cast
 from uuid import UUID
 
-from openai.types.chat import ChatCompletionSystemMessageParam
+from openai.types.chat import (
+    ChatCompletionMessageParam,
+    ChatCompletionSystemMessageParam,
+    ChatCompletionUserMessageParam,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from jobpilot.config import settings
@@ -82,7 +86,9 @@ def _strip_internal_keys(value: Any) -> Any:
 
 
 def serialize(value: object) -> str:
-    return dumps(value, ensure_ascii=False, default=str, separators=(",", ":"))
+    return dumps(
+        value, ensure_ascii=False, default=str, separators=(",", ":"), sort_keys=True
+    )
 
 
 def serialize_tool_result(result: Payload, *, limit: int | None = None) -> str:
@@ -158,19 +164,65 @@ def _history_content(message: Message, *, current: bool) -> str:
     return message.content
 
 
+TASK_STATE_TOOL_KEY = "updated_task_state"
+
+
+def system_message() -> ChatCompletionSystemMessageParam:
+    """只放静态提示词，保证跨用户、跨对话与跨工具定义的全局前缀缓存。"""
+    return {"role": "system", "content": load_prompt("agent").text}
+
+
+def render_task_state_block(task_json: str) -> str:
+    return "任务状态\n" + wrap_untrusted_text("task_state", task_json)
+
+
+def append_task_state(
+    message: ChatCompletionMessageParam, tasks: Payload, task_json: str
+) -> ChatCompletionMessageParam:
+    """把最新任务状态增量附到本轮尾部消息上，避免回改已发送前缀。"""
+    role = message.get("role")
+    content = message.get("content")
+    if not isinstance(content, str):
+        return message
+    if role == "user":
+        return cast(
+            ChatCompletionMessageParam,
+            {**message, "content": f"{content}\n{render_task_state_block(task_json)}"},
+        )
+    if role == "tool":
+        payload = loads(content)
+        if isinstance(payload, dict):
+            # 工具结果会被网关外包 tool_result 标签，放 JSON 字段里避免双层标签转义。
+            return cast(
+                ChatCompletionMessageParam,
+                {
+                    **message,
+                    "content": serialize(
+                        {**payload, TASK_STATE_TOOL_KEY: redact_pii_data(tasks)}
+                    ),
+                },
+            )
+    return message
+
+
 @dataclass(frozen=True)
 class SystemContext:
     memories: Payload
     tasks: Payload | None
 
-    def render(self, summary: Payload | None) -> ChatCompletionSystemMessageParam:
-        blocks = [load_prompt("agent").text]
+    def session_context_message(
+        self, summary: Payload | None
+    ) -> ChatCompletionUserMessageParam | None:
+        """记忆与工作摘要放在工具定义之后的独立前缀消息，仅在有内容时插入。"""
+        blocks: list[str] = []
         if self.memories:
             blocks.append(
                 "长期记忆\n"
                 + wrap_untrusted_text(
                     "long_term_memory",
-                    dump_for_model(self.memories, separators=(",", ":")),
+                    dump_for_model(
+                        self.memories, separators=(",", ":"), sort_keys=True
+                    ),
                 )
             )
         if summary:
@@ -178,15 +230,20 @@ class SystemContext:
             blocks.append(
                 "工作摘要\n" + wrap_untrusted_text("work_summary", render_summary(work))
             )
-        if self.tasks is not None:
-            blocks.append(
-                "任务状态\n"
-                + wrap_untrusted_text(
-                    "task_state",
-                    dump_for_model(self.tasks, separators=(",", ":")),
-                )
-            )
-        return {"role": "system", "content": "\n".join(blocks)}
+        if not blocks:
+            return None
+        return {"role": "user", "content": "\n".join(blocks)}
+
+    def prefix_messages(
+        self, summary: Payload | None
+    ) -> list[ChatCompletionMessageParam]:
+        context = self.session_context_message(summary)
+        return [system_message(), *([context] if context is not None else [])]
+
+    def task_state_json(self) -> str | None:
+        if self.tasks is None:
+            return None
+        return dump_for_model(self.tasks, separators=(",", ":"), sort_keys=True)
 
 
 async def build_memory_snapshot(session: AsyncSession, user_id: UUID) -> Payload:
@@ -216,14 +273,14 @@ async def read_system_context(
     return SystemContext(active_memories or {}, tasks)
 
 
-async def agent_system_message(
+async def agent_prefix_and_task_state(
     agent: AgentDeps, session: AsyncSession, *, summary: Payload | None
-) -> ChatCompletionSystemMessageParam:
+) -> tuple[list[ChatCompletionMessageParam], Payload | None, str | None]:
     conversation = await find_conversation(
         agent.user_id, session, agent.conversation_id
     )
     context = await read_system_context(agent.user_id, session, conversation)
-    return context.render(summary)
+    return context.prefix_messages(summary), context.tasks, context.task_state_json()
 
 
 def render_turn(messages: Iterable[Message], *, current: bool) -> list[Payload]:
@@ -245,6 +302,7 @@ def render_turn(messages: Iterable[Message], *, current: bool) -> list[Payload]:
                         dump_for_model(
                             [model_view(step) for step in message.steps_json],
                             separators=(",", ":"),
+                            sort_keys=True,
                         ),
                     ),
                 }
@@ -295,6 +353,8 @@ async def build_context(agent: AgentDeps) -> AgentState:
         and len(current_user.content) <= MEMORY_AUTO_MAX_BODY_CHARS
     )
     return {
+        "prefix_count": 1,
+        "last_task_state": "",
         "messages": messages,
         "history_boundaries": boundaries,
         "work_summary": summary,

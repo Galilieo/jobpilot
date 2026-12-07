@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from jobpilot.api.deps import get_model_client
 from jobpilot.db.memory_schema import MEMORY_AUTO_MAX_BODY_CHARS
 from jobpilot.main import app
+from jobpilot.services.llm.prompts import load_prompt
 from jobpilot.tests.agent.test_agent_api import (
     batch,
     card_of,
@@ -354,13 +355,13 @@ async def test_snapshot_rebuilds_next_turn_when_memories_change(
     await sign_in(async_client)
     conv_a = await conversation(async_client)
     conv_b = await conversation(async_client)
-    system_messages = []
+    captured: list[list[dict]] = []
 
     def respond(request: httpx.Request):
         payload = loads(request.content)
         if payload.get("stream"):
-            system_messages.append(payload["messages"][0]["content"])
-            if payload["messages"][-1]["content"] == QUOTE:
+            captured.append(payload["messages"])
+            if payload["messages"][-1]["content"].startswith(QUOTE):
                 return batch(remember())
         return reply()
 
@@ -377,13 +378,14 @@ async def test_snapshot_rebuilds_next_turn_when_memories_change(
             done_of(await send(async_client, conv_b, "B 第一轮"))["status"]
             == "succeeded"
         )
-        assert CONTENT in system_messages[-1]
-        prefix_before = system_messages[-1]
+        assert len(captured[-1]) == 3
+        assert CONTENT in captured[-1][1]["content"]
+        prefix_before = captured[-1][:2]
         assert (
             done_of(await send(async_client, conv_b, "B 第二轮"))["status"]
             == "succeeded"
         )
-        assert system_messages[-1] == prefix_before
+        assert captured[-1][:2] == prefix_before
 
         assert (
             await async_client.post(f"/api/actions/{action_id}/undo")
@@ -392,17 +394,30 @@ async def test_snapshot_rebuilds_next_turn_when_memories_change(
             done_of(await send(async_client, conv_a, "A 下一轮"))["status"]
             == "succeeded"
         )
-        assert CONTENT not in system_messages[-1]
+        assert all(
+            CONTENT not in msg["content"]
+            for msg in captured[-1]
+            if isinstance(msg.get("content"), str)
+        )
+        assert all(msgs[0]["content"] == load_prompt("agent").text for msgs in captured)
         assert (
             done_of(await send(async_client, conv_b, "B 下一轮"))["status"]
             == "succeeded"
         )
-        assert CONTENT not in system_messages[-1]
+        assert all(
+            CONTENT not in msg["content"]
+            for msg in captured[-1]
+            if isinstance(msg.get("content"), str)
+        )
         conv_c = await conversation(async_client)
         assert (
             done_of(await send(async_client, conv_c, "C 新开"))["status"] == "succeeded"
         )
-        assert CONTENT not in system_messages[-1]
+        assert all(
+            CONTENT not in msg["content"]
+            for msg in captured[-1]
+            if isinstance(msg.get("content"), str)
+        )
 
 
 async def test_record_memory_succeeds_after_confirmation_card_resume(

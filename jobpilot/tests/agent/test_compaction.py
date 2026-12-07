@@ -17,6 +17,7 @@ from jobpilot.services.agent.context.work_summary import (
     checked_summary,
     render_summary,
 )
+from jobpilot.services.llm.prompts import load_prompt
 from jobpilot.tests.agent.test_agent_api import (
     conversation,
     message_body,
@@ -318,8 +319,9 @@ async def test_auto_compaction_runs_after_threshold_and_reduces_next_request(
         saved = await db.get_one(Conversation, conversation_id)
     assert saved.summary_revision >= 1
     assert saved.summary_json["goal"] == "阶段目标"
-    assert 'label="work_summary"' in requests[-1][0]["content"]
-    assert requests[-1][-1]["content"] == "新一轮"
+    assert requests[-1][0]["content"] == load_prompt("agent").text
+    assert 'label="work_summary"' in requests[-1][1]["content"]
+    assert requests[-1][-1]["content"].startswith("新一轮\n任务状态\n")
     assert len(dumps(requests[-1], ensure_ascii=False).encode()) < len(
         dumps(requests[-2], ensure_ascii=False).encode()
     )
@@ -380,7 +382,7 @@ async def test_summary_accepts_a_submitted_question_as_source(
         payload = loads(request.content)
         last = payload["messages"][-1]
         if payload.get("stream"):
-            if last.get("content") == "问我岗位条件":
+            if last.get("content", "").startswith("问我岗位条件"):
                 return batch(("ask_user", {"questions": ["接受外包吗？"]}))
             return reply()
         return completion_response(

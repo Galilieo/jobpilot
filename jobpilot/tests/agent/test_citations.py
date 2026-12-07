@@ -208,7 +208,7 @@ async def test_undelivered_truncated_ref_is_dropped_from_citations(
         if last["role"] == "tool":
             seen_hits.append(_tool_payload(last).get("hits", []))
             return reply("我引用了 [S1] 和 [S2]。")
-        if last.get("content") == "搜两段":
+        if last.get("content", "").startswith("搜两段"):
             return batch(("search_conversations", {"query": "工作流", "limit": 5}))
         return reply()
 
@@ -253,7 +253,7 @@ async def test_citations_survive_confirmation_card_pause_and_resume(
     def respond(request: httpx.Request) -> httpx.Response:
         messages = loads(request.content)["messages"]
         if not any(
-            m["role"] == "user" and m.get("content") == "查高并发并切岗"
+            m["role"] == "user" and m.get("content", "").startswith("查高并发并切岗")
             for m in messages
         ):
             return reply()
@@ -306,7 +306,7 @@ async def test_deleted_source_cross_turn_strip_and_export_cleanliness(
         last = messages[-1]
         if last["role"] == "tool":
             return reply("根据历史你做过分布式锁 [S1]。")
-        if last.get("content") == "查分布式锁":
+        if last.get("content", "").startswith("查分布式锁"):
             return batch(("search_conversations", {"query": "分布式锁"}))
         return reply("下一轮直接总结。")
 

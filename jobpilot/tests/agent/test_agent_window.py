@@ -10,6 +10,7 @@ from jobpilot.api.deps import get_model_client
 from jobpilot.config import settings
 from jobpilot.db.models import Conversation
 from jobpilot.main import app
+from jobpilot.services.llm.prompts import load_prompt
 from jobpilot.tests.agent.test_agent_api import (
     conversation,
     done_of,
@@ -34,7 +35,7 @@ async def test_upstream_overflow_is_retried_once_with_less_context(
 
     def respond(request: httpx.Request) -> httpx.Response:
         payload = loads(request.content)
-        if payload["messages"][-1]["content"] != "新问题":
+        if not payload["messages"][-1]["content"].startswith("新问题"):
             return reply()
         attempts.append(payload)
         if len(attempts) == 1:
@@ -60,8 +61,9 @@ async def test_upstream_overflow_is_retried_once_with_less_context(
         assert len(dumps(attempts[-1], ensure_ascii=False).encode()) < len(
             dumps(attempts[0], ensure_ascii=False).encode()
         )
-        assert "read_conversation_history" in attempts[-1]["messages"][0]["content"]
-        assert "本次未包含" in attempts[-1]["messages"][0]["content"]
+        assert attempts[-1]["messages"][0]["content"] == load_prompt("agent").text
+        assert "read_conversation_history" in attempts[-1]["messages"][1]["content"]
+        assert "本次未包含" in attempts[-1]["messages"][1]["content"]
     async with session_factory() as db:
         saved = await db.get_one(Conversation, UUID(path.rsplit("/", 1)[-1]))
     assert saved.summary_through_seq == 0

@@ -81,7 +81,7 @@ async def test_search_finds_a_saved_message_and_returns_a_source_link(
                             },
                         )
                     )
-        elif last["content"] == "查一下前次到岗安排":
+        elif last["content"].startswith("查一下前次到岗安排"):
             return batch(("search_conversations", {"query": "到岗"}))
         return reply()
 
@@ -130,7 +130,7 @@ async def test_offline_ollama_keeps_messages_and_returns_keyword_hits(
 
     def respond(request: httpx.Request) -> httpx.Response:
         last = json.loads(request.content)["messages"][-1]
-        if last["content"] == "请查上一段聊过的公司":
+        if last["content"].startswith("请查上一段聊过的公司"):
             return batch(("search_conversations", {"query": query}))
         return reply()
 
@@ -278,7 +278,9 @@ async def test_app_notices_are_not_indexed_but_model_answers_are(
 
     def respond(request: httpx.Request) -> httpx.Response:
         messages = json.loads(request.content)["messages"]
-        if messages[-1]["role"] == "user" and messages[-1]["content"] == "这轮会出错":
+        if messages[-1]["role"] == "user" and messages[-1]["content"].startswith(
+            "这轮会出错"
+        ):
             return httpx.Response(400, json={"error": {"message": "bad request"}})
         if messages[-1]["role"] == "tool":
             return reply("按已经查到的岗位回答")
@@ -309,7 +311,7 @@ async def test_identical_texts_take_one_search_position(
 
     def respond(request: httpx.Request) -> httpx.Response:
         last = json.loads(request.content)["messages"][-1]
-        if last["content"] == "找 Temporal":
+        if last["content"].startswith("找 Temporal"):
             return batch(("search_conversations", {"query": "Temporal 岗位"}))
         return reply()
 
@@ -344,7 +346,7 @@ async def test_search_redacts_multiline_phone_before_serialization(
         if messages[-1]["role"] == "tool":
             captured.append(messages[-1]["content"])
             return reply()
-        if messages[-1].get("content") == "查联系方式":
+        if messages[-1].get("content", "").startswith("查联系方式"):
             return batch(("search_conversations", {"query": "云岬科技"}))
         return reply()
 
@@ -467,7 +469,7 @@ async def test_search_steps_store_locators_only_and_follow_source_deletion(
 
     def respond(request: httpx.Request) -> httpx.Response:
         last = json.loads(request.content)["messages"][-1]
-        if last.get("content") == "查一下木槿协作":
+        if last.get("content", "").startswith("查一下木槿协作"):
             return batch(("search_conversations", {"query": "Temporal"}))
         return reply()
 

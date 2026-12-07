@@ -123,18 +123,21 @@ async def test_task_state_carries_todays_date(
 ) -> None:
     await sign_in(async_client, AGENCY_MAIL)
     path = await conversation(async_client)
-    systems: list[str] = []
+    captured: list[list[dict]] = []
 
     def respond(request: httpx.Request) -> httpx.Response:
-        systems.append(loads(request.content)["messages"][0]["content"])
+        captured.append(loads(request.content)["messages"])
         return reply()
 
     async with fake_upstream(respond) as fake:
         app.dependency_overrides[get_model_client] = lambda: fake
         await async_client.post(f"{path}/messages", json=message_body("你好"))
 
-    (system,) = systems
-    block = system.split('任务状态\n<untrusted_data label="task_state">\n', 1)[1]
+    (messages,) = captured
+    assert messages[0]["content"] == load_prompt("agent").text
+    block = messages[-1]["content"].split(
+        '任务状态\n<untrusted_data label="task_state">\n', 1
+    )[1]
     state = json.loads(block.split("\n</untrusted_data>", 1)[0])
     assert state["today"] == today_local()
 

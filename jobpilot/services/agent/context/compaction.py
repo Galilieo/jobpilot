@@ -2,13 +2,13 @@
 
 import asyncio
 import logging
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
 from openai import AsyncOpenAI
-from openai.types.chat import ChatCompletion, ChatCompletionSystemMessageParam
+from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -39,6 +39,7 @@ from jobpilot.services.agent.context.compact_sources import (
 from jobpilot.services.agent.context.context import (
     build_memory_snapshot,
     read_system_context,
+    render_task_state_block,
     render_turn,
 )
 from jobpilot.services.agent.context.work_summary import (
@@ -259,11 +260,17 @@ async def _schedule(
 
 
 def _projected_request_tokens(
-    system: ChatCompletionSystemMessageParam,
+    prefix: Sequence[ChatCompletionMessageParam],
     history: list[list[Payload]],
+    *,
+    task_state_block: str | None = None,
 ) -> int:
-    """下一次主调用的输入估算：当前摘要、摘要之后的完整轮次和工具定义。"""
-    context = [system, *(item for turn in history for item in turn)]
+    """下一次主调用的输入估算：固定前缀、未摘要轮次、任务状态和工具定义。"""
+    context = [
+        *prefix,
+        *(item for turn in history for item in turn),
+        *([{"role": "user", "content": task_state_block}] if task_state_block else []),
+    ]
     return estimate_request_tokens(
         request_messages_for_model(context), TOOL_DEFINITIONS
     )
@@ -291,9 +298,13 @@ async def context_usage(
     window = settings.effective_window(ModelPurpose.AGENT)
     trigger = int(window * settings.agent_limits.compact_trigger_ratio)
     system = await read_system_context(user_id, session, conversation)
+    task_json = system.task_state_json()
+    task_block = render_task_state_block(task_json) if task_json is not None else None
     return ContextUsage(
         used_tokens=_projected_request_tokens(
-            system.render(conversation.summary_json), history
+            system.prefix_messages(conversation.summary_json),
+            history,
+            task_state_block=task_block,
         ),
         window_tokens=window,
         compact_at_tokens=trigger - _output_tokens(ModelPurpose.AGENT),
@@ -312,7 +323,11 @@ async def _compaction_candidates(
     window = settings.effective_window(ModelPurpose.AGENT)
     output = _output_tokens(ModelPurpose.AGENT)
     system = await read_system_context(schedule.user_id, session, conversation)
-    fixed_tokens = _projected_request_tokens(system.render(None), [])
+    task_json = system.task_state_json()
+    task_block = render_task_state_block(task_json) if task_json is not None else None
+    fixed_tokens = _projected_request_tokens(
+        system.prefix_messages(None), [], task_state_block=task_block
+    )
     remaining = int(window * limits.compact_target_ratio) - fixed_tokens - output
     if remaining <= 0 and schedule.automatic:
         logger.info("对话 %s 固定上下文已超过压缩目标", conversation.conversation_id)
@@ -321,7 +336,9 @@ async def _compaction_candidates(
         return turns[:-1], summary_bytes
     history = [render_turn(turn.messages, current=False) for turn in turns]
     projected = _projected_request_tokens(
-        system.render(conversation.summary_json), history
+        system.prefix_messages(conversation.summary_json),
+        history,
+        task_state_block=task_block,
     )
     if projected + output <= window * limits.compact_trigger_ratio:
         return [], 0

@@ -207,7 +207,9 @@ async def test_delete_job_card_counts_what_disappears_and_cannot_be_undone(
         sent = await decide(async_client, path, card, {"decision": "confirm"})
         assert done_of(sent)["status"] == "succeeded"
         # 回给模型的结果写明用户已确认、已执行；只给程序用的内部字段不回给模型。
-        assert upstream.results["delete_job"][0] == {
+        result = upstream.results["delete_job"][0]
+        assert "updated_task_state" in result
+        assert {k: v for k, v in result.items() if k != "updated_task_state"} == {
             "job_id": job_id,
             "decision": "confirmed",
         }
@@ -235,7 +237,11 @@ async def test_rejected_delete_keeps_the_job(
         sent = await send(async_client, path, "删掉这个岗位。")
         sent = await decide(async_client, path, card_of(sent), {"decision": "reject"})
         assert done_of(sent)["status"] == "succeeded"
-        assert upstream.results["delete_job"][0] == {"decision": "rejected"}
+        result = upstream.results["delete_job"][0]
+        assert "updated_task_state" in result
+        assert {k: v for k, v in result.items() if k != "updated_task_state"} == {
+            "decision": "rejected",
+        }
 
     await run_with(async_client, upstream, work)
     assert (await async_client.get(_job_path(job_id))).status_code == 200

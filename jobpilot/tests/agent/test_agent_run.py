@@ -347,9 +347,10 @@ def test_streamed_lines_cut_by_network_chunks_are_reassembled() -> None:
 
 
 def _last_user(messages: list[dict]) -> str:
-    return next(
+    content = next(
         item["content"] for item in reversed(messages) if item["role"] == "user"
     )
+    return content.split("\n任务状态\n", 1)[0]
 
 
 class _ToolSteps:

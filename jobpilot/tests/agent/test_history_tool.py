@@ -50,7 +50,7 @@ async def test_history_page_resumes_at_whole_contact_before_redaction(
                         {"start_seq": 1, "cursor": page["next_cursor"]},
                     )
                 )
-        elif last["content"] == "分页找历史":
+        elif last["content"].startswith("分页找历史"):
             return batch(("read_conversation_history", {"start_seq": 1}))
         return reply()
 
@@ -87,7 +87,7 @@ async def test_search_returns_current_attachment_and_a_cursor(
         last = loads(request.content)["messages"][-1]
         if last["role"] == "tool":
             results.append(last["content"])
-        elif last["content"] == "找历史":
+        elif last["content"].startswith("找历史"):
             return batch(("read_conversation_history", {"query": "唯一匹配词"}))
         return reply()
 
@@ -108,7 +108,7 @@ async def test_search_returns_current_attachment_and_a_cursor(
     assert len(results) == 1
     assert '"source":"attachment"' in results[0]
     assert '"truncated":true' in results[0]
-    assert '"next_cursor":{"seq"' in results[0]
+    assert '"next_cursor":{"offset":' in results[0] and '"seq":' in results[0]
     assert "另一段对话" not in results[0]
 
 
@@ -131,7 +131,7 @@ async def test_jd_retrieved_from_history_cannot_create_a_memory(
                     {"field": "tone", "value": "平实", "quote": quote},
                 )
             )
-        if last["content"] == "按关键词查以前的 JD":
+        if last["content"].startswith("按关键词查以前的 JD"):
             return batch(("read_conversation_history", {"query": "示例岗位"}))
         return reply()
 
@@ -177,7 +177,7 @@ async def test_history_keyword_recovers_legacy_answer_and_unescaped_attachment(
             )
         elif last.get("content", "").startswith("请提问"):
             return batch(("ask_user", {"questions": ["接受外包吗？"]}))
-        elif query := queries.get(last.get("content")):
+        elif query := queries.get(last.get("content", "").split("\n任务状态\n", 1)[0]):
             return batch(("read_conversation_history", {"query": query}))
         return reply()
 
@@ -230,9 +230,9 @@ async def test_long_chinese_reply_is_read_in_one_page(
         if last["role"] == "tool":
             content = last["content"]
             pages.append(loads(content[content.index("\n") + 1 : content.rindex("\n")]))
-        elif last["content"] == "写一段长的":
+        elif last["content"].startswith("写一段长的"):
             return reply(long_reply)
-        elif last["content"] == "读回来":
+        elif last["content"].startswith("读回来"):
             return batch(("read_conversation_history", {"start_seq": 1}))
         return reply()
 

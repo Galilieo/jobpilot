@@ -100,13 +100,19 @@ def redact_pii_data(value: Any) -> Any:
     return value
 
 
-def dump_for_model(value: Any, *, separators: tuple[str, str] | None = None) -> str:
+def dump_for_model(
+    value: Any,
+    *,
+    separators: tuple[str, str] | None = None,
+    sort_keys: bool = False,
+) -> str:
     """先对字段值做 PII 脱敏，再序列化为外发给模型的 JSON 字符串。"""
     return dumps(
         redact_pii_data(value),
         ensure_ascii=False,
         default=str,
         separators=separators,
+        sort_keys=sort_keys,
     )
 
 
