@@ -11,13 +11,13 @@ import httpx
 
 from jobpilot.api.deps import get_model_client
 from jobpilot.main import app
-from jobpilot.services.agent.actions.edit_request import bullet_positions
-from jobpilot.services.agent.actions.read_tools import numbered_content
 from jobpilot.services.tailoring.resume_content import (
     Entry,
     ResumeContent,
     ResumeSection,
     bullet_of,
+    bullet_positions,
+    numbered_content,
 )
 from jobpilot.tests.agent.test_agent_api import batch, conversation, message_body, reply
 from jobpilot.tests.agent.test_agent_resume_actions import _resume

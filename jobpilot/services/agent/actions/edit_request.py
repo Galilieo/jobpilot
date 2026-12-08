@@ -1,12 +1,11 @@
 """核对条目编辑请求中的原话及指向的简历条目。"""
 
 import re
-from collections.abc import Iterator
 from uuid import UUID
 
 from jobpilot.db.models import Message
 from jobpilot.services.agent.arguments import EditResumeArgs
-from jobpilot.services.tailoring.resume_content import Bullet, ResumeContent
+from jobpilot.services.tailoring.resume_content import ResumeContent, bullet_positions
 
 _ORDINAL = re.compile(r"第\s*([0-9]{1,3}|[一二三四五六七八九十]{1,3})\s*条")
 _ASSIGNMENT = re.compile(r"(?:改成|改为|替换成|替换为)[：:]?\s*")
@@ -25,22 +24,6 @@ def _ordinal(text: str) -> int:
         before, _, after = text.partition("十")
         return _CHINESE_DIGITS.get(before, 1) * 10 + _CHINESE_DIGITS.get(after, 0)
     return _CHINESE_DIGITS.get(text, 0)
-
-
-def _bullets(resume: ResumeContent) -> Iterator[Bullet]:
-    for section in resume.sections:
-        for entry in section.entries:
-            yield from entry.bullets
-
-
-def bullet_positions(content: ResumeContent) -> dict[UUID, int]:
-    """每条条目在整份简历里的序号，从 1 数：按栏目、经历、条目的顺序。
-
-    授权规则里的「第 N 条」和 read_resume 返回的 bullet_no 都从这里取，两处必然一致。
-    """
-    return {
-        bullet.bullet_id: number for number, bullet in enumerate(_bullets(content), 1)
-    }
 
 
 def _target_is_unique(content: ResumeContent, body: str, bullet_id: UUID) -> bool:

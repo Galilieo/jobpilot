@@ -14,7 +14,7 @@
 """
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from enum import StrEnum
 from typing import Any, Self
 from uuid import UUID
@@ -357,3 +357,33 @@ def bullet_of(
         user_choice=user_choice,
         check=check,
     )
+
+
+def _bullets(resume: ResumeContent) -> Iterator[Bullet]:
+    for section in resume.sections:
+        for entry in section.entries:
+            yield from entry.bullets
+
+
+def bullet_positions(content: ResumeContent) -> dict[UUID, int]:
+    """每条条目在整份简历里的序号，从 1 数：按栏目、经历、条目的顺序。
+
+    对话 Agent 的编辑授权、read_resume 与 MCP 入口共用同一套编号，保证一致。
+    """
+    return {
+        bullet.bullet_id: number for number, bullet in enumerate(_bullets(content), 1)
+    }
+
+
+def numbered_content(content: ResumeContent) -> dict[str, Any]:
+    """导出简历内容，并给每条标上整份简历里的序号。
+
+    用户说「第 N 条」时，模型照这个序号选条目，不用自己数；序号和编辑授权用的是同一套。
+    """
+    data = content.model_dump(mode="json")
+    positions = bullet_positions(content)
+    for section in data["sections"]:
+        for entry in section["entries"]:
+            for bullet in entry["bullets"]:
+                bullet["bullet_no"] = positions[UUID(bullet["bullet_id"])]
+    return data
